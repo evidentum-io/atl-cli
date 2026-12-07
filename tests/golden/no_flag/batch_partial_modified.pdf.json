@@ -1,0 +1,53 @@
+{
+  "args": [
+    "verify",
+    "batch/partial/files/modified.pdf",
+    "batch/partial/receipts/modified.pdf.atl"
+  ],
+  "code": 1,
+  "json": {
+    "status": "invalid",
+    "reason_code": "file_hash_mismatch",
+    "anchor_status": {
+      "state": "none_verified",
+      "verified": 0,
+      "presented": 0
+    },
+    "mode": "offline",
+    "source_file": "<test_data>/batch/partial/files/modified.pdf",
+    "receipt_file": "<test_data>/batch/partial/receipts/modified.pdf.atl",
+    "file_hash": {
+      "computed": "sha256:ebd951ec91841e93d85b093e5b7c75b7fbedad1662482f244e132cb080493251",
+      "expected": "sha256:0241cef7e74da2fa5d32ba42800d105e58f84ad38bb1bb081557f9030cc37f22",
+      "match": false
+    },
+    "verification": null,
+    "assessment": {
+      "evidence": {
+        "established": false,
+        "verified_anchors": 0,
+        "refuted_anchors": 0,
+        "total_anchors": 0,
+        "refuted_by": "file_hash_mismatch"
+      },
+      "policy": {
+        "profile": "all-anchors",
+        "requirement": "every anchor the receipt presents must be verified (default)",
+        "satisfied": false,
+        "max_trust_profile": false
+      },
+      "coverage": {
+        "complete": false,
+        "accepted_with_gaps": false,
+        "unresolved": [],
+        "refuted": []
+      }
+    },
+    "errors": [
+      {
+        "type": "file_hash_mismatch",
+        "message": "File hash does not match receipt"
+      }
+    ]
+  }
+}

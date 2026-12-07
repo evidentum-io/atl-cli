@@ -83,20 +83,25 @@ pub struct CrossCheck {
 #[derive(Debug)]
 pub struct ConsistencyResult {
     /// How many distinct log instances the participants came from, counted
-    /// by the §3.3.2 identifier `genesis_super_root`.
+    /// by the §3.3.2 identifier `genesis_super_root`: the instances
+    /// represented, not the instances that were compared (an instance with a
+    /// single receipt is represented and has no comparison).
     ///
     /// More than one is a fact about the batch, not a fault in it: see the
     /// module docs. Renderers say so; the verdict ignores it.
     pub log_instance_count: usize,
-    /// For every log instance represented here, §5.4.3 step 3 holds across
-    /// the receipts that testify to it: the log history between them was not
+    /// For every log instance with at least two receipts, §5.4.3 step 3 holds
+    /// across the receipts that testify to it: the log history between them was not
     /// modified.
     pub history_consistent: bool,
     /// The genesis super root shared by every participant — `None` when they
     /// did not all come from one log instance, because then there is no
     /// single §3.3.2 identifier to name.
     pub genesis_super_root: Option<[u8; 32]>,
-    /// Number of receipts checked
+    /// Number of participants: every receipt that carries a `super_proof` and
+    /// so took part in the grouping, including the receipt of a log instance
+    /// that has no partner and therefore appears in no comparison. The
+    /// comparisons actually run are [`Self::cross_results`].
     pub receipt_count: usize,
     /// The receipts that took part, by source file name, grouped by log
     /// instance and ordered within each one the way the comparisons walked
@@ -142,6 +147,33 @@ impl ConsistencyResult {
     #[must_use]
     pub fn checked(&self) -> bool {
         !self.cross_results.is_empty()
+    }
+
+    /// How many log instances had a comparison performed in them.
+    ///
+    /// Read off the comparisons themselves, not off the participants: a log
+    /// instance held by a single receipt is a participant but has no pair, so
+    /// counting participants would credit it with a check that never ran.
+    /// Comparisons walk consecutive participants of one instance, so a new
+    /// instance starts wherever a comparison does not continue the previous
+    /// one.
+    #[must_use]
+    pub fn compared_log_instance_count(&self) -> usize {
+        self.cross_results
+            .iter()
+            .enumerate()
+            .filter(|(i, cross)| *i == 0 || self.cross_results[*i - 1].to_index != cross.from_index)
+            .count()
+    }
+
+    /// How many receipts took part in at least one comparison.
+    ///
+    /// A chain of `k` receipts in one log instance yields `k - 1`
+    /// comparisons, so each compared instance contributes one receipt more
+    /// than its comparisons.
+    #[must_use]
+    pub fn compared_receipt_count(&self) -> usize {
+        self.cross_results.len() + self.compared_log_instance_count()
     }
 }
 
@@ -242,12 +274,7 @@ pub fn verify_consistency(results: &[SingleVerificationResult]) -> CliResult<Con
 
 /// The source file's name, for display.
 fn file_name(result: &SingleVerificationResult) -> String {
-    result
-        .source_path
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned()
+    super::display_name::file_display_name(&result.source_path)
 }
 
 /// Parse hash string to bytes

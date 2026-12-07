@@ -1,0 +1,59 @@
+{
+  "args": [
+    "verify",
+    "files/document.pdf",
+    "receipts/invalid/broken_super_proof.atl"
+  ],
+  "code": 1,
+  "json": {
+    "status": "invalid",
+    "reason_code": "super_inclusion_proof_invalid",
+    "anchor_status": {
+      "state": "none_verified",
+      "verified": 0,
+      "presented": 0
+    },
+    "mode": "offline",
+    "source_file": "<test_data>/files/document.pdf",
+    "receipt_file": "<test_data>/receipts/invalid/broken_super_proof.atl",
+    "file_hash": {
+      "computed": "sha256:90d85cbe4e80ec4cccf9703cd6aeb0207896c254e20574cd066973b1c30a35cd",
+      "expected": "sha256:90d85cbe4e80ec4cccf9703cd6aeb0207896c254e20574cd066973b1c30a35cd",
+      "match": true
+    },
+    "verification": {
+      "entry_id": "550e8400-e29b-41d4-a716-446655440000",
+      "inclusion_valid": true,
+      "super_inclusion_valid": false,
+      "super_consistency_valid": false,
+      "proofs_valid": false
+    },
+    "assessment": {
+      "evidence": {
+        "established": false,
+        "verified_anchors": 0,
+        "refuted_anchors": 0,
+        "total_anchors": 0,
+        "refuted_by": "super_inclusion_proof_invalid"
+      },
+      "policy": {
+        "profile": "all-anchors",
+        "requirement": "every anchor the receipt presents must be verified (default)",
+        "satisfied": false,
+        "max_trust_profile": false
+      },
+      "coverage": {
+        "complete": false,
+        "accepted_with_gaps": false,
+        "unresolved": [],
+        "refuted": []
+      }
+    },
+    "errors": [
+      {
+        "type": "super_inclusion_proof_invalid",
+        "message": "super inclusion proof invalid"
+      }
+    ]
+  }
+}

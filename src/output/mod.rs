@@ -88,6 +88,7 @@ mod tests {
 
     fn create_test_result() -> SingleVerificationResult {
         SingleVerificationResult {
+            signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
             source_path: PathBuf::from("test.pdf"),
             receipt_path: PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],

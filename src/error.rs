@@ -21,6 +21,8 @@
 use std::path::PathBuf;
 use thiserror::Error;
 
+use crate::verify::display_name::{report_path, report_safe};
+
 /// Exit codes for the CLI
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -393,6 +395,90 @@ impl CliError {
     #[allow(dead_code)]
     pub fn is_runtime_error(&self) -> bool {
         self.exit_code() == ExitCode::Error
+    }
+}
+
+impl CliError {
+    /// The error as text for a terminal: the one boundary where text that
+    /// came from outside (file names, paths, receipt fields, library
+    /// messages) is made safe to print.
+    ///
+    /// `Display` is the machine form -- JSON carries it unchanged. Here every
+    /// external substitution goes through [`report_safe`], so it cannot add
+    /// lines or drive the terminal, while the CLI's own message text is kept
+    /// as written.
+    #[must_use]
+    pub fn terminal_text(&self) -> String {
+        match self.with_safe_externals() {
+            Some(safe) => safe.to_string(),
+            None => match self {
+                // Wrapped library errors: their text is external as a whole.
+                Self::Io(_) | Self::Json(_) | Self::HexDecode(_) => {
+                    report_safe(&self.to_string()).into_owned()
+                }
+                _ => self.to_string(),
+            },
+        }
+    }
+
+    /// A copy whose external fields are already escaped, or `None` when the
+    /// variant displays no external text.
+    fn with_safe_externals(&self) -> Option<Self> {
+        let text = |s: &str| report_safe(s).into_owned();
+        let path = |p: &PathBuf| PathBuf::from(report_path(p));
+        Some(match self {
+            Self::SourceNotFound(p) => Self::SourceNotFound(path(p)),
+            Self::ReceiptNotFound(p) => Self::ReceiptNotFound(path(p)),
+            Self::NoReceiptForFile(p) => Self::NoReceiptForFile(path(p)),
+            Self::NoFileForReceipt(p) => Self::NoFileForReceipt(path(p)),
+            Self::EmptySourceDirectory(p) => Self::EmptySourceDirectory(path(p)),
+            Self::EmptyReceiptDirectory(p) => Self::EmptyReceiptDirectory(path(p)),
+            Self::FileReadError { path: p, message } => Self::FileReadError {
+                path: path(p),
+                message: text(message),
+            },
+            Self::FileTooLarge {
+                path: p,
+                size_bytes,
+                max_bytes,
+            } => Self::FileTooLarge {
+                path: path(p),
+                size_bytes: *size_bytes,
+                max_bytes: *max_bytes,
+            },
+            Self::ReceiptParseError(m) => Self::ReceiptParseError(text(m)),
+            Self::InvalidReceiptFormat(m) => Self::InvalidReceiptFormat(text(m)),
+            Self::UnsupportedReceiptVersion { version, expected } => {
+                Self::UnsupportedReceiptVersion {
+                    version: text(version),
+                    expected: text(expected),
+                }
+            }
+            Self::InclusionProofFailed { reason } => Self::InclusionProofFailed {
+                reason: text(reason),
+            },
+            Self::SuperInclusionFailed { reason } => Self::SuperInclusionFailed {
+                reason: text(reason),
+            },
+            Self::SuperConsistencyFailed { reason } => Self::SuperConsistencyFailed {
+                reason: text(reason),
+            },
+            Self::VerificationFailed(m) => Self::VerificationFailed(text(m)),
+            Self::NetworkError(m) => Self::NetworkError(text(m)),
+            Self::TsaVerificationFailed(m) => Self::TsaVerificationFailed(text(m)),
+            Self::OtsVerificationFailed(m) => Self::OtsVerificationFailed(text(m)),
+            Self::TrustStoreError(m) => Self::TrustStoreError(text(m)),
+            Self::TrustNotEstablished {
+                headline,
+                reason_code,
+                detail,
+            } => Self::TrustNotEstablished {
+                headline,
+                reason_code,
+                detail: text(detail),
+            },
+            _ => return None,
+        })
     }
 }
 
