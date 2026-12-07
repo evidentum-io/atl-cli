@@ -8,6 +8,15 @@ Full documentation is available at:
 
 **https://atl-protocol.org/implementations/atl-cli**
 
+## Installation
+
+Install a tagged release with Cargo (Rust toolchain required):
+
+```bash
+cargo install --git https://github.com/evidentum-io/atl-cli --tag v0.13.0 --locked
+atl-cli --version
+```
+
 ## An unanchored receipt is not a success
 
 **A receipt with no verified anchor exits 3, not 0.** Its status is
