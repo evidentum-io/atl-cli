@@ -31,7 +31,7 @@
 
 **Out of scope**: загрузка ключа самим CLI (SIG-1.BEH-6); несколько ключей и ротация; `sig_alg` и
 witness-якоря v2.1; правки `atl-core` и `atl-server`; построчный статус подписи в человекочитаемом
-пакетном выводе (отказ подписи там виден по существующему `reason_code`); подсказки доверия
+пакетном выводе (отказ подписи там виден по `reason_code`, если он первый по SIG-1.BEH-3); подсказки доверия
 (`trust_hint`) — подпись не якорь доверия.
 
 ## 3. Impact Analysis / Related Files
@@ -82,7 +82,7 @@ the checkpoint signature cannot be verified (unknown key), the receipt MAY still
   `{"key":"base64:<44 символа>","key_id":"sha256:<64 hex>","sig_alg":"ed25519"}` (имена членов — как у
   ключа в Witness Policy Statement I-D). Идемпотентен, без состояния.
 - **B**: `atl-cli verify <source> <receipt> --log-key base64:<44 символа>`; JSON одиночного режима —
-  `verification.checkpoint_signature`; JSON пакета — `items[].checkpoint_signature`.
+  `verification.checkpoint_signature`, когда `verification` — объект; JSON пакета — `items[].checkpoint_signature`.
 
 ## 6.5 Identifiers & Boundary Classes
 
@@ -95,12 +95,17 @@ the checkpoint signature cannot be verified (unknown key), the receipt MAY still
   `reason_code` и код выхода не отличаются от версии до задачи.
 - `SIG-1.BEH-2` с `--log-key` ядро вызывается с ключом в `SignatureMode::Require` (`skip_anchors`
   прежний); при `SignatureStatus::Verified` статус подписи `verified`, вердикт решают якоря, как без ключа.
-- `SIG-1.BEH-3` с `--log-key` при любом другом статусе ядра (`Failed`, `KeyMismatch`) статус подписи
-  `failed`, вердикт `invalid`, `reason_code` `checkpoint_signature_invalid`, код выхода 1.
+- `SIG-1.BEH-3` с `--log-key` при `Failed` или `KeyMismatch` статус подписи `failed`, вердикт `invalid`,
+  код выхода 1; `reason_code` — по существующему приоритету `SingleVerificationResult::receipt_refutation`
+  (сначала хеш источника, затем первое опровержение ядра), `checkpoint_signature_invalid` — когда отказ
+  подписи первый по этому порядку. При `Skipped` (ядро завершило проверку до подписи) статус подписи
+  `not_checked`, вердикт и `reason_code` — прежние.
 - `SIG-1.BEH-4` статус подписи выводится: JSON — строка `verified` / `failed` / `not_checked` в полях из
-  раздела 6 (`null` у элемента пакета без результата проверки); человекочитаемый одиночный вывод — ровно
-  одна из строк `Checkpoint signature: verified`, `Checkpoint signature: FAILED (does not verify under
-  --log-key)`, `Checkpoint signature: not checked (no --log-key)`. Строки берутся из одной функции
+  раздела 6 (`null` у элемента пакета без результата проверки; `verification: null` одиночного режима
+  сохраняется как до задачи); человекочитаемый одиночный вывод — ровно одна из строк
+  `Checkpoint signature: verified`, `Checkpoint signature: FAILED (does not verify under --log-key)`,
+  `Checkpoint signature: not checked (no --log-key)`, `Checkpoint signature: not checked (verification
+  stopped before signature check)` (SIG-1.BEH-3, `Skipped`). Строки берутся из одной функции
   отображения в `src/verify/log_key.rs`.
 - `SIG-1.BEH-5` в пакетном режиме один ключ применяется к каждой квитанции пакета.
 - `SIG-1.BEH-6` CLI не обращается к сети за ключом; единственный источник ключа — `--log-key`.
@@ -152,7 +157,7 @@ the checkpoint signature cannot be verified (unknown key), the receipt MAY still
 | unknown-fields | у скаляра нет полей | n/a | — |
 | duplicate-fields | у переменной окружения одно значение | n/a | — |
 | field-order | у скаляра нет полей | n/a | — |
-| wrong-type | путь к файлу ключа или seed | reject | SIG-1.ERR-2 |
+| wrong-type | путь к файлу ключа | reject | SIG-1.ERR-2 |
 | range | 32 байта не точка Ed25519 (прокси не проверяет; ловит гейт G2) | accept | — |
 | fractional | значение не число | n/a | — |
 | non-ascii | кириллическая `А` в base64 | reject | SIG-1.ERR-2 |
@@ -167,7 +172,8 @@ the checkpoint signature cannot be verified (unknown key), the receipt MAY still
   вердикт `invalid` (SIG-1.BEH-3); нет или неверен конфиг прокси — прокси не стартует, ручное исправление
   (SIG-1.ERR-2). Сочетания сбоев — n/a: новых состояний и сетевых вызовов нет.
 - **Граница гарантий**: CLI гарантирует проверку под переданным ключом, не подлинность самого ключа;
-  совпадение опубликованного ключа с `signing.key` сервера проверяет гейт G2, не код.
+  совпадение опубликованного ключа с `signing.key` сервера проверяют сверка до выкатки и гейт G2
+  (раздел 10), не код.
 - **Статическая приёмка кода**: пункты раздела 8 кроме G1–G3. **Допуск к выпуску**: G1–G3 (раздел 10).
 
 ## 8. Acceptance Criteria
@@ -176,8 +182,9 @@ the checkpoint signature cannot be verified (unknown key), the receipt MAY still
   `verified`, статус и код выхода — как у той же квитанции без флага (SIG-1.BEH-2, SIG-1.BEH-4).
 - [ ] Та же квитанция с испорченным байтом подписи, и отдельно — с `--log-key` другого ключа: `failed`,
   `invalid`, `checkpoint_signature_invalid`, код 1 (SIG-1.BEH-3).
-- [ ] Без флага вывод JSON совпадает с выводом до задачи, кроме нового поля `not_checked`; статус и код
-  выхода прежние на всех квитанциях `test_data/` (SIG-1.BEH-1).
+- [ ] Без флага вывод JSON совпадает с выводом до задачи, кроме нового поля `not_checked` в объекте
+  `verification` (`verification: null` остаётся `null`); статус и код выхода прежние на всех квитанциях
+  `test_data/` (SIG-1.BEH-1).
 - [ ] Пакет с ключом: каждый элемент несёт `checkpoint_signature`; элемент с испорченной подписью —
   `invalid` (SIG-1.BEH-4, SIG-1.BEH-5).
 - [ ] Каждая строка `reject` таблицы SIG-1.FMT-1 даёт код 2 до хеширования источника (SIG-1.ERR-1).
@@ -203,8 +210,9 @@ the checkpoint signature cannot be verified (unknown key), the receipt MAY still
 
 ## 10. Risks & Rollout
 
-- Порядок: **A** (задать `ATL_LOG_PUBLIC_KEY` = открытый ключ, выведенный из `signing.key` сервера, затем
-  выкатить прокси) → **G2** → **B** (README в том же изменении, релиз atl-cli) → **G3** → **C**.
+- Порядок: **A** (задать `ATL_LOG_PUBLIC_KEY` = открытый ключ, выведенный из `signing.key` сервера; до
+  запуска прокси с маршрутом сверить `key_id` настроенного значения по SIG-1.INV-1 с `key_id` свежей
+  продакшн-квитанции — так отсекается ошибочно заданный seed; затем выкатить прокси) → **G2** → **B** (README в том же изменении, релиз atl-cli) → **G3** → **C**.
 - **G1**: CI зелёный в каждом изменённом репозитории. **G2**: `curl https://api.evidentum.io/v1/log-key`
   без ключа API — `200`, `key_id` равен `key_id` свежей продакшн-квитанции. **G3**: выпущенный atl-cli с
   `--log-key` из G2 на свежей продакшн-квитанции даёт `verified`.
