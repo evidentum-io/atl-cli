@@ -66,6 +66,9 @@ pub fn print_single_result(result: &SingleVerificationResult, use_color: bool) -
     // The one place the signature status is printed, before the early
     // return below so a source-hash mismatch still reports it.
     println!("{}", result.signature.human_line());
+    for line in result.method.human_lines() {
+        println!("{line}");
+    }
 
     // If hash doesn't match, show explanation and stop
     if !result.file_hash_valid {
@@ -96,10 +99,9 @@ pub fn print_single_result(result: &SingleVerificationResult, use_color: bool) -
     // arrived, and a receipt's `anchors` array is signed and hashed by
     // nothing, so anybody who relayed it could have added to that one.
     //
-    // This line used to read `Anchor Status: UNANCHORED`, printed when the
-    // reason code said so and computed from the array. Appending a single
-    // rubbish anchor to a Receipt-Lite made it disappear, so a receipt that
-    // had never been anchored stopped looking unanchored.
+    // The line is not derived from the `anchors` array alone: appending a
+    // single rubbish anchor to a Receipt-Lite would otherwise make a receipt
+    // that was never anchored stop looking unanchored.
     print!("  Anchors: ");
     if assessment.verified_anchors > 0 {
         print_status(
@@ -118,7 +120,7 @@ pub fn print_single_result(result: &SingleVerificationResult, use_color: bool) -
         println!();
     }
 
-    // The spec's own words for this tier (ATL v2.0 §5.5, §5.6): a
+    // The protocol's own words for this tier: a
     // Receipt-Lite "proves only internal consistency, not temporal
     // existence", and "a receipt without any verified anchors SHOULD be
     // treated as untrustworthy". This is why the outcome is `untrusted` and
@@ -278,8 +280,8 @@ fn print_assessment(assessment: &TrustAssessment) {
 ///
 /// The single definition, used by both renderers *and* by the error the
 /// process exits with, so a reader who only skims the headline is told the
-/// same thing however the result reaches them. It used to be duplicated in
-/// `crate::commands::verify`, with nothing keeping the two copies in step.
+/// same thing however the result reaches them. Keeping one copy means the
+/// wordings cannot drift apart.
 ///
 /// "Trust root unavailable" is simply false for the reasons where the check
 /// could not be *performed*: the root may be present and the obstacle an
@@ -318,10 +320,10 @@ pub fn untrusted_headline(verdict: ReceiptVerdict) -> &'static str {
         Some(ReasonCode::BitcoinBlockNotChecked | ReasonCode::BitcoinBlockUnavailable) => {
             "NOT VERIFIED: no block header was obtained for the Bitcoin anchor"
         }
-        // Neither of these is about trust material, and both used to fall
-        // through to "trust root unavailable" -- telling a user to go and
-        // find certificates when two APIs had contradicted each other, or
-        // when only one had answered. No certificate fixes either.
+        // Neither of these is about trust material. Falling through to
+        // "trust root unavailable" would tell a user to go and find
+        // certificates when two APIs had contradicted each other, or when
+        // only one had answered. No certificate fixes either.
         Some(ReasonCode::BitcoinProvidersDisagree) => {
             "NOT VERIFIED: the block-explorer APIs contradict each other (your receipt is not \
              implicated)"
@@ -338,7 +340,7 @@ pub fn untrusted_headline(verdict: ReceiptVerdict) -> &'static str {
         // An anchor was checked and found false.
         //
         // **Unreachable today, and kept deliberately.** The receipt's own
-        // reason is now computed from the verified-anchor count and names no
+        // reason is computed from the verified-anchor count and names no
         // anchor (`receipt_unanchored` / `anchor_quorum_unmet`), so no
         // anchor code reaches a receipt verdict. These arms stay because the
         // alternative is the `_` fallback -- "trust root unavailable" --
@@ -397,7 +399,7 @@ fn print_receipt_status(
         // headline says so, and the Trust Assessment block beneath lists
         // every anchor that did not come through. Presenting this as
         // unconditional acceptance would be exactly the overclaim the flag
-        // was added to make explicit.
+        // exists to make explicit.
         //
         // Both kinds of gap are counted. Under `--allow-single-anchor` one
         // verified anchor meets the quorum, so a receipt can be accepted
@@ -457,8 +459,8 @@ fn print_trust_hint(result: &SingleVerificationResult) {
 
     // §5.5's floor IS met and the caller's own stricter profile is not.
     // Nothing about any anchor needs supplying, so the loop below has
-    // nothing to print -- it used to fall through it and leave the headline
-    // above standing alone over an empty block.
+    // nothing to print -- without this branch the headline above would
+    // stand alone over an empty block.
     if result.verdict().reason_code == Some(ReasonCode::AnchorQuorumUnmet) {
         println!(
             "  - At least one anchor IS verified, so ATL v2.0 §5.5's floor is met. What is\n    \
@@ -614,11 +616,10 @@ fn block_sources_lines(sources: &[BlockSourceReport]) -> Vec<String> {
     // Only worth enumerating when they differ; identical rows would be
     // noise, and the count above already carries the corroboration.
     //
-    // `sources_agree` is the same predicate the classifier used to decide
-    // `bitcoin_providers_disagree`. It was an inline comparison of the hash
-    // and the root only, so a conflict about nothing but the *time* was
-    // classified as a disagreement and then rendered as if nothing had
-    // happened -- the one event these checks exist to surface, invisible.
+    // `sources_agree` is the same predicate the classifier uses to decide
+    // `bitcoin_providers_disagree`. It compares the hash, the root and the
+    // *time*, so a conflict about nothing but the time is rendered too --
+    // the one event these checks exist to surface must not be invisible.
     if !sources_agree(sources) {
         lines.push("        SOURCES DISAGREE about this block:".to_string());
         for s in sources {
@@ -956,8 +957,8 @@ pub fn print_batch_result(result: &BatchVerificationResult, use_color: bool) -> 
     println!();
 
     // `total_count()` is the single source of truth for the total. Summing
-    // the buckets inline here once omitted `untrusted_count` and printed a
-    // "Files: N total" that did not equal the rows listed underneath it.
+    // the buckets inline could omit `untrusted_count` and print a
+    // "Files: N total" that does not equal the rows listed underneath it.
     let total = result.total_count();
     println!("Files: {total} total");
     println!(
@@ -994,9 +995,8 @@ pub fn print_batch_result(result: &BatchVerificationResult, use_color: bool) -> 
 
     // Collect receipt proof info for display (using super_root, not genesis!)
     // The receipts that took part, taken from the consistency result rather
-    // than rebuilt here: this list used to apply a different filter and a
-    // different sort key than the check itself, so it named files by
-    // positional coincidence.
+    // than rebuilt here: a list built with a different filter or sort key
+    // than the check itself would name files by positional coincidence.
     let receipt_infos: Vec<ReceiptProofInfo> = result
         .consistency
         .as_ref()
@@ -1025,7 +1025,7 @@ pub fn print_batch_result(result: &BatchVerificationResult, use_color: bool) -> 
         })
         .unwrap_or_default();
 
-    // Consistency (now with full proof!)
+    // Consistency, with the full proof
     if let Some(consistency) = &result.consistency {
         print_consistency(
             consistency,
@@ -1104,10 +1104,10 @@ fn print_consistency(
             format!("VERIFIED ({} receipts)", consistency.receipt_count)
         } else if all_compared {
             // Said plainly rather than treated as a fault. A directory
-            // holding receipts from several log instances used to be reported
-            // FAILED and exit 1 -- refuted evidence -- when nothing about any
-            // receipt was false, and when ATL v2.0 §5.4.3 defines no error
-            // for the case. Each log instance is checked on its own.
+            // holding receipts from several log instances must not be
+            // reported FAILED with exit 1 -- refuted evidence -- when nothing
+            // about any receipt was false, and when ATL v2.0 §5.4.3 defines
+            // no error for the case. Each log instance is checked on its own.
             format!(
                 "VERIFIED ({} receipts across {} log instances)",
                 consistency.receipt_count, consistency.log_instance_count
@@ -1559,6 +1559,7 @@ mod tests {
     fn single_result(file_hash_valid: bool, core_valid: bool) -> SingleVerificationResult {
         SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: PathBuf::from("test.pdf"),
             receipt_path: PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -1693,15 +1694,13 @@ mod tests {
         }
     }
 
-    /// Regression guard for the conflation this crate exists to remove: the
+    /// Guard against conflating verdicts: the
     /// `Untrusted` wording must not read as damage to the evidence, and must
     /// differ from both VALID and INVALID.
     ///
-    /// The headline is asserted, not merely rendered. It used to bind an
-    /// `expected` string and then discard it with `let _ = expected;`, so
-    /// the table documented wordings nothing checked — and one of its rows
-    /// paired an anchor-level reason code with a receipt verdict, a shape
-    /// the tool no longer produces at all.
+    /// The headline is asserted, not merely rendered, so the table cannot
+    /// document wordings nothing checks. It pairs only reason codes a receipt
+    /// verdict can carry with receipt verdicts.
     #[test]
     fn every_receipt_status_has_its_own_wording() {
         // Every reason code a RECEIPT's `untrusted` verdict can actually
@@ -1993,11 +1992,11 @@ mod tests {
     /// **A disagreement about nothing but the time is still a disagreement.**
     ///
     /// The classifier compares the block hash, the Merkle root *and* the
-    /// time; this renderer used to compare only the first two. So a
-    /// time-only conflict produced `bitcoin_providers_disagree` and then
-    /// rendered as though nothing had happened -- no `SOURCES DISAGREE`
-    /// block, no conflicting rows, no reason. Both now call
-    /// `sources_agree`, so what is decided is what is shown.
+    /// time. A renderer comparing only the first two would let a time-only
+    /// conflict produce `bitcoin_providers_disagree` and then render as
+    /// though nothing had happened -- no `SOURCES DISAGREE` block, no
+    /// conflicting rows, no reason. Both call `sources_agree`, so what is
+    /// decided is what is shown.
     #[test]
     fn a_time_only_disagreement_is_visible_to_a_reader() {
         fn at(source: &str, secs: u64) -> BlockSourceReport {
@@ -2037,9 +2036,9 @@ mod tests {
     }
 
     /// The two Bitcoin source reasons must not be advised with certificates.
-    /// They used to fall through to "trust root unavailable" and "Missing
-    /// trust material", sending a user after files that fix neither a
-    /// conflict between two APIs nor a single endpoint answering.
+    /// Falling through to "trust root unavailable" or "Missing trust
+    /// material" would send a user after files that fix neither a conflict
+    /// between two APIs nor a single endpoint answering.
     #[test]
     fn the_bitcoin_source_reasons_never_advise_certificates() {
         for reason in [

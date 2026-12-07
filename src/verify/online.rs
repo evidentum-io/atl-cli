@@ -40,27 +40,27 @@ impl Default for OnlineConfig {
 /// `true` if this receipt has anything left for the network to settle.
 ///
 /// A receipt anchored only by RFC 3161 is fully verifiable offline, so the
-/// CLI must not probe connectivity for it — that probe was contacting
-/// external hosts for a check that never leaves the process.
+/// CLI must not probe connectivity for it — a probe would contact external
+/// hosts for a check that never leaves the process.
 ///
 /// # Why it reads the facts and not the anchor list
 ///
-/// It used to be `anchors().iter().any(requires_network)`: any `bitcoin_ots`
-/// anchor at all. But a receipt's `anchors` array is covered by neither the
-/// leaf hash nor the checkpoint blob, so **anybody who relays a receipt can
-/// append one** — and appending a `bitcoin_ots` anchor to a Receipt-Lite
-/// made this tool build a runtime, probe connectivity and report
-/// `mode: "online"` for a receipt whose every check had already finished
-/// locally. A stranger with no key could make somebody else's verifier emit
-/// traffic, and change what the run said it had done.
+/// Asking whether the receipt carries any `bitcoin_ots` anchor at all would
+/// be wrong. A receipt's `anchors` array is covered by neither the leaf hash
+/// nor the checkpoint blob, so **anybody who relays a receipt can append
+/// one** — and appending a `bitcoin_ots` anchor to a Receipt-Lite would make
+/// this tool build a runtime, probe connectivity and report `mode: "online"`
+/// for a receipt whose every check had already finished locally. A stranger
+/// with no key could make somebody else's verifier emit traffic, and change
+/// what the run said it had done.
 ///
-/// The honest question is not "is a Bitcoin anchor present" but "is there an
+/// The right question is not "is a Bitcoin anchor present" but "is there an
 /// anchor a block header would still settle", and that is exactly
 /// [`PreparedOts::from_facts`] — the same predicate
 /// [`verify_anchors_online`] uses to build its work list, so the decision to
-/// go online and the decision to look anything up can no longer disagree. An
+/// go online and the decision to look anything up cannot disagree. An
 /// appended anchor that does not bind to this receipt is refuted offline and
-/// yields no lookup, so it now yields no network access either.
+/// yields no lookup, so it yields no network access either.
 #[must_use]
 pub fn receipt_requires_network(facts: &[AnchorFacts]) -> bool {
     facts.iter().any(|f| PreparedOts::from_facts(f).is_some())
@@ -72,10 +72,9 @@ pub fn receipt_requires_network(facts: &[AnchorFacts]) -> bool {
 /// Deliberately not "confirm against the blockchain": this contacts HTTP
 /// endpoints, validates no proof of work and follows no chain. What it can
 /// establish is that two or more of the configured sources report the same
-/// header
-/// and that the OTS proof's computed root equals that header's Merkle root.
-/// That is a real and useful statement; it is just not the one the old
-/// wording made.
+/// header and that the OTS proof's computed root equals that header's Merkle
+/// root. That is a real and useful statement, but it is not a confirmation
+/// against the blockchain.
 ///
 /// # The four source outcomes
 ///
@@ -104,9 +103,10 @@ async fn verify_bitcoin_ots_online(
 ) -> AnchorVerificationResult {
     // Every network-free check has already run: `PreparedOts` is built only
     // from an anchor `atl-core` bound to this receipt, decoded, and did not
-    // refute -- §5.5.2 step 5's height half included, which needs no network
-    // and so settles THE ANCHOR whose stated height its own proof
-    // contradicts before a single request is made. The receipt's own status
+    // refute -- including the check of the stated block height against the
+    // proof's own heights, which needs no network and so settles THE ANCHOR
+    // whose stated height its own proof contradicts before a single request
+    // is made. The receipt's own status
     // is decided elsewhere and by other facts.
     let lookup = crate::net::bitcoin::lookup_block(
         prepared.attestation.block_height,
@@ -167,8 +167,8 @@ fn anchor_from_lookup(
                 .map(|r| {
                     // Every field the agreement predicate compares, so the
                     // reader can see which of them the sources differ on --
-                    // including the time, which this message used to omit
-                    // while a time-only conflict was what produced it.
+                    // including the time, which a time-only conflict is the
+                    // only thing to differ on.
                     format!(
                         "{} reported merkle_root {} in block {} at {}",
                         r.source, r.merkle_root, r.block_hash, r.block_timestamp_secs
@@ -341,10 +341,9 @@ fn anchor_from_lookup(
 /// `07:01:20.000000001` therefore names an instant the header does not
 /// contain, and the comparison must come out [`ClaimedTimeCheck::Contradicted`].
 ///
-/// This is the case an earlier version got wrong: it compared only whole
-/// seconds, so a receipt could name a different instant and be told it
-/// matched — in the very check added to stop unverified claims being
-/// republished as verified. **Two different instants may never be reported
+/// Comparing only whole seconds would be wrong: a receipt could name a
+/// different instant and be told it matched — in the very check that exists
+/// to stop unverified claims being republished as verified. **Two different instants may never be reported
 /// as equal.** An explicit zero fraction (`.0`, `.000000000`) names the same
 /// instant and does match; precision finer than a nanosecond cannot be
 /// represented, so `atl-core` refuses it and it arrives here as
@@ -495,6 +494,7 @@ mod tests {
     fn create_test_single_result(valid: bool) -> SingleVerificationResult {
         SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: PathBuf::from("test.txt"),
             receipt_path: PathBuf::from("test.atl"),
             file_hash: [0x12; 32],
@@ -740,9 +740,9 @@ mod tests {
     }
 
     /// A conflict about nothing but the time reaches the same outcome, and
-    /// its prose names both times -- the message used to list only the root
-    /// and the hash, which are identical in exactly this case, so the reader
-    /// was shown two rows that looked the same and told they disagreed.
+    /// its prose names both times -- listing only the root and the hash,
+    /// which are identical in exactly this case, would show the reader two
+    /// rows that look the same and tell them they disagree.
     #[test]
     fn a_time_only_disagreement_is_described_with_the_times() {
         let prepared = ots_fixture();
@@ -811,8 +811,7 @@ mod tests {
         }
     }
 
-    /// **Nobody answered.** Unchanged behaviour, and still never a
-    /// refutation.
+    /// **Nobody answered.** Never a refutation.
     #[test]
     fn no_source_is_unavailable_not_refuted() {
         let prepared = ots_fixture();
@@ -869,13 +868,13 @@ mod tests {
     /// online.**
     ///
     /// A receipt's `anchors` array is signed and hashed by nothing, so
-    /// anybody who relays a receipt can append to it. While the decision was
-    /// "is any anchor a `bitcoin_ots` anchor", appending one to a
-    /// Receipt-Lite made this tool build a runtime, probe connectivity and
-    /// report `mode: "online"` — outbound traffic a stranger with no key had
+    /// anybody who relays a receipt can append to it. Were the decision "is
+    /// any anchor a `bitcoin_ots` anchor", appending one to a Receipt-Lite
+    /// would make this tool build a runtime, probe connectivity and report
+    /// `mode: "online"` — outbound traffic a stranger with no key had
     /// caused, for a receipt whose every check had finished locally.
     ///
-    /// The question is now "is there an anchor a block header would still
+    /// The question is "is there an anchor a block header would still
     /// settle", and an anchor that does not bind to this receipt is refuted
     /// offline and settles nothing.
     #[test]

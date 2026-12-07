@@ -113,6 +113,8 @@ pub struct SingleVerificationResult {
     /// renderers print, derived from `core_result` and whether `--log-key`
     /// was given.
     pub signature: CheckpointSignature,
+    /// The verification method reported next to the signature status.
+    pub method: crate::verify::method::VerificationMethod,
     /// Per-anchor verdicts, computed by this crate rather than collapsed to
     /// `atl-core`'s `is_valid: bool` — this is what makes the difference
     /// between "refuted" and "no trust root configured" visible.
@@ -164,13 +166,13 @@ impl SingleVerificationResult {
     ///
     /// # There is deliberately no "the receipt presents no anchors" branch
     ///
-    /// There used to be one, between 2 and 3: an empty `anchors` array was
-    /// `receipt_unanchored`, and everything else fell through to the first
-    /// unresolved anchor's own reason. Both halves of that read the
-    /// `anchors` array — which is covered by neither the leaf hash nor the
-    /// checkpoint blob, so **anybody who relays a receipt can rewrite it**.
-    /// Appending one rubbish anchor to a Receipt-Lite therefore swapped
-    /// `receipt_unanchored` for `anchor_target_hash_mismatch`: "there is no
+    /// Such a branch, between 2 and 3, would map an empty `anchors` array to
+    /// `receipt_unanchored` and let everything else fall through to the first
+    /// unresolved anchor's own reason. Both halves read the `anchors` array
+    /// — which is covered by neither the leaf hash nor the checkpoint blob,
+    /// so **anybody who relays a receipt can rewrite it**. Appending one
+    /// rubbish anchor to a Receipt-Lite would swap `receipt_unanchored` for
+    /// `anchor_target_hash_mismatch`: "there is no
     /// anchor here" became "one anchor did not match", which sounds like a
     /// local mishap and hides the fact that no trust was established at all.
     ///
@@ -184,9 +186,9 @@ impl SingleVerificationResult {
     ///
     /// # A refuted anchor is not a refuted receipt
     ///
-    /// A step used to sit between 1 and 3: *any* refuted anchor made the
-    /// receipt [`Status::Invalid`], regardless of policy. It is gone, and
-    /// its absence is the point.
+    /// There is no step between 1 and 3 that makes *any* refuted anchor turn
+    /// the receipt [`Status::Invalid`], regardless of policy. Its absence is
+    /// the point.
     ///
     /// An ATL receipt does not authenticate its own anchors. The leaf hash
     /// is `SHA256(0x00 || payload_hash || metadata_hash)` and the checkpoint
@@ -261,14 +263,11 @@ impl SingleVerificationResult {
     /// proof.
     ///
     /// Split out of [`Self::verdict`] so that [`Self::assessment`] can be
-    /// told about these refutations too. It used to see only
-    /// `anchor_results`, so a receipt refuted for one of these reasons
-    /// reported `evidence.established: true`, `policy.satisfied: true` and
+    /// told about these refutations too. Reading only `anchor_results`
+    /// would let a receipt refuted for one of these reasons report `evidence.established: true`, `policy.satisfied: true` and
     /// `coverage.complete: true` beside `status: "invalid"` — hand the tool
-    /// the wrong source file and the trust block cheerfully announced that
-    /// trust was established in it. The human renderer happened not to show
-    /// it, because it stops early on a hash mismatch; the machine contract,
-    /// which has no such accident to save it, published the lot.
+    /// the wrong source file and the trust block would announce that trust
+    /// was established in it.
     ///
     /// Kept free of any anchor reasoning so [`Self::assessment`] can call it
     /// without recursion: `verdict` needs the assessment, so the assessment
@@ -360,7 +359,7 @@ impl SingleVerificationResult {
     /// Check if the receipt was accepted.
     ///
     /// `true` only for [`Status::Valid`] — never for [`Status::Untrusted`],
-    /// which now covers the unanchored receipt as well, and is not an
+    /// which also covers the unanchored receipt, and is not an
     /// acceptable outcome however sound the cryptography behind it is.
     #[must_use]
     #[allow(dead_code)] // exercised by unit tests; kept as the readable predicate
@@ -394,7 +393,7 @@ impl SingleVerificationResult {
     /// a relay can make it `false` for a receipt that left the log with no
     /// anchors, and nothing here can detect that.
     ///
-    /// That is why it no longer reads the verdict's reason code, and why no
+    /// That is why it does not read the verdict's reason code, and why no
     /// verdict is derived from it. The reason code is
     /// [`ReasonCode::ReceiptUnanchored`] whenever no anchor was *verified*,
     /// which is the fact a relay cannot move; this is a description printed
@@ -691,11 +690,11 @@ pub fn verify_single(
     let signature = CheckpointSignature::from_core(log_key.is_some(), core_result.signature_status);
 
     // ATL v2.0 §5.5 -- the anchors. `trust_store` is threaded straight from
-    // the CLI flags, never derived from the receipt or the token itself (see
-    // the ATL trust-model decisions doc: no identity lives in the protocol
-    // implementation).
+    // the CLI flags, never derived from the receipt or the token itself: no
+    // identity lives in the protocol implementation.
     let anchor_facts = establish_anchor_facts(&receipt, trust_store);
     let anchor_results = offline_results(&receipt, &anchor_facts);
+    let method = crate::verify::method::VerificationMethod::new(receipt.spec_version(), log_key);
 
     Ok(SingleVerificationResult {
         source_path: source_path.to_path_buf(),
@@ -705,6 +704,7 @@ pub fn verify_single(
         file_hash_valid,
         core_result,
         signature,
+        method,
         anchor_results,
         anchor_facts,
         policy,
@@ -767,6 +767,7 @@ mod tests {
     fn test_single_verification_result_is_valid_true() {
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -786,6 +787,7 @@ mod tests {
     fn test_single_verification_result_is_valid_false_hash_mismatch() {
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -804,6 +806,7 @@ mod tests {
     fn test_single_verification_result_is_valid_false_core_invalid() {
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -833,6 +836,7 @@ mod tests {
 
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -856,6 +860,7 @@ mod tests {
     fn test_verify_single_result_clone() {
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -889,6 +894,7 @@ mod tests {
 
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -928,6 +934,7 @@ mod tests {
 
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -968,6 +975,7 @@ mod tests {
 
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -1007,6 +1015,7 @@ mod tests {
 
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -1040,8 +1049,7 @@ mod tests {
     //
     // These tests pin down the single source of truth both `output::json`
     // and `output::human` build their `inclusion_valid` / super-tree flags
-    // from. Regression coverage for the underlying bug: neither renderer may
-    // derive an `inclusion`-named field from the aggregate `is_valid` (too
+    // from. Neither renderer may derive an `inclusion`-named field from the aggregate `is_valid` (too
     // strict for unanchored receipts), and neither may ignore a broken
     // super-tree proof when only the base inclusion proof is checked (too
     // lenient).
@@ -1102,8 +1110,7 @@ mod tests {
 
     #[test]
     fn proof_verdict_with_super_proof_base_valid_but_super_inclusion_broken() {
-        // Regression for the "online mode is too lenient" bug: base
-        // inclusion alone must NOT be enough to call the proofs valid when a
+        // Base inclusion alone must NOT be enough to call the proofs valid when a
         // super_proof is present and its inclusion check failed.
         let mut core_result = base_core_result();
         core_result.inclusion_valid = true;
@@ -1125,8 +1132,7 @@ mod tests {
 
     #[test]
     fn proof_verdict_with_super_proof_base_valid_but_super_consistency_broken() {
-        // Regression for the "matched fixture" gap flagged in review: a
-        // super_proof whose *inclusion* is fine but whose *consistency to
+        // A super_proof whose *inclusion* is fine but whose *consistency to
         // origin* is broken must still fail `proofs_valid`, not just the
         // (more common) case where both super flags break together.
         let mut core_result = base_core_result();
@@ -1160,8 +1166,7 @@ mod tests {
 
     #[test]
     fn proof_verdict_is_not_derived_from_aggregate_is_valid() {
-        // Regression for the "offline mode is too strict" bug: an unanchored
-        // receipt has `core_result.is_valid == false` (no trust anchor) even
+        // An unanchored receipt has `core_result.is_valid == false` (no trust anchor) even
         // though every cryptographic proof is genuinely valid. The verdict
         // must reflect the real proof fields, not the aggregate.
         let mut core_result = base_core_result();
@@ -1185,13 +1190,12 @@ mod tests {
 
     #[test]
     fn super_proof_verdict_partially_broken_is_never_reported_valid() {
-        // Regression for the review finding: `ProofVerdict` used to hold two
-        // independent `Option<bool>` fields, so a value like
+        // Two independent `Option<bool>` fields would allow a value like
         // `{ super_inclusion_valid: Some(true), super_consistency_valid: None }`
-        // was constructible from outside the module (public fields) even
-        // though `ProofVerdict::compute` never produces it, and
-        // `proofs_valid()`'s `unwrap_or(true)` silently treated the missing
-        // half as passing. `SuperProofVerdict` makes that state
+        // to be constructed from outside the module even though
+        // `ProofVerdict::compute` never produces it, and an `unwrap_or(true)`
+        // would silently treat the missing half as passing.
+        // `SuperProofVerdict` makes that state
         // unrepresentable: both flags live in one struct that only exists at
         // all when there IS a super_proof, so there is no "half-known" verdict
         // to construct. This test exhaustively checks all four combinations
@@ -1231,6 +1235,7 @@ mod tests {
 
         let result_with_super = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -1255,6 +1260,7 @@ mod tests {
         .build(atl_core::SourceTextCheck::assume_duplicate_property_names_already_rejected());
         let result_without_super = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],

@@ -1,11 +1,13 @@
-//! Without `--log-key` the verdict is what it was before the flag existed.
+//! Without `--log-key` the verdict carries no signature check.
 //!
 //! `tests/golden/no_flag/*.json` holds, per case, the arguments, the exit code
-//! and the whole `--offline --json` output captured from the build that predates
-//! `--log-key` (an absent stdout document is `null`; empty stdout and unparsable
-//! stdout are told apart). The only difference the
-//! current build may show is the new `checkpoint_signature` field, which must
-//! read `not_checked` (`null` where the item has no verification result).
+//! and the whole `--offline --json` output recorded without `--log-key`
+//! (an absent stdout document is `null`; empty stdout and unparsable
+//! stdout are told apart). The only difference the current output may show
+//! is the `checkpoint_signature` field, which must
+//! read `not_checked` (`null` where the item has no verification result),
+//! plus the report-method fields `method` and (batch items) `proofs_valid`,
+//! which are `null` exactly where the item has no verification result.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -70,12 +72,22 @@ fn take_signature_fields(json: &mut Value) -> Vec<(bool, Value)> {
                 .remove(FIELD)
                 .expect("every batch item carries the field");
             taken.push((has_result, value));
+            for extra in ["method", "proofs_valid"] {
+                let added = object
+                    .remove(extra)
+                    .unwrap_or_else(|| panic!("every batch item carries `{extra}`"));
+                assert_eq!(added.is_null(), !has_result, "`{extra}` vs result");
+            }
         }
     } else if let Some(object) = json.get_mut("verification").and_then(Value::as_object_mut) {
         let value = object
             .remove(FIELD)
             .expect("verification carries the field");
         taken.push((true, value));
+        let method = object
+            .remove("method")
+            .expect("verification carries `method`");
+        assert!(method.is_object(), "`method` is an object");
     }
     taken
 }
@@ -142,14 +154,14 @@ fn should_leave_every_bundled_receipt_unchanged_without_flag() {
             case["code"].as_i64().unwrap(),
             "{name}: exit code"
         );
-        // A golden `null` means the earlier build printed no document.
+        // A golden `null` means no document was recorded.
         let Some(mut json) = json else {
             assert!(case["json"].is_null(), "{name}: no JSON document printed");
             continue;
         };
         assert!(
             !case["json"].is_null(),
-            "{name}: a document was printed where the earlier build printed none"
+            "{name}: a document was printed where the golden records none"
         );
         let signature = take_signature_fields(&mut json);
         let mut expected = case["json"].clone();
