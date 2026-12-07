@@ -169,8 +169,8 @@ fn require_canonical_key_id(receipt: &Receipt, key: &LogKey, result: &mut Verifi
 /// that does not verify (or a `key_id` that is not the key's SHA-256) is
 /// reported as a receipt-level `SignatureFailed`. A signature the core
 /// accepts under a differently spelled `key_id` is refused here the same way.
-/// Without a key the call is the same anchor-skipping call as before the flag
-/// existed.
+/// Without a key the call is the plain anchor-skipping call, with no signature
+/// check.
 ///
 /// # Errors
 ///

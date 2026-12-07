@@ -2,9 +2,9 @@
 //! proof, and a self-consistent forgery signed by another key.
 //!
 //! The `should_report_*` and `should_keep_*` tests check only the verdict
-//! fields that existed before the method report; the `should_*_profile_*`
-//! tests check acceptance profile A, which depends on the added fields. Both
-//! groups share the scenario builders below.
+//! fields (status, reason code, exit code); the `should_*_profile_*` tests
+//! check acceptance profile A, which also depends on the `method` report.
+//! Both groups share the scenario builders below.
 
 mod common;
 

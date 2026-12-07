@@ -25,7 +25,8 @@ pub fn execute(verify_args: &VerifyArgs, args: &Args) -> CliResult<()> {
     // Load the caller's trust material once, up front, so both single- and
     // batch-mode paths see exactly the same store. Absent the flags this is
     // `None` -- every RFC 3161 anchor then verifies at best to `Assumed`,
-    // never `Trusted` (see docs-md/atl-trust-model-decisions.md).
+    // never `Trusted`: trust in a timestamp authority comes only from
+    // material the caller supplies.
     let trust_store = load_trust_material(verify_args)?;
 
     // The anchor quorum, settled once from the flags and carried on every
@@ -228,10 +229,8 @@ fn settle_batch(verify_args: &VerifyArgs, result: &mut BatchVerificationResult) 
         Err(error) => return ModeOutcome::not_attempted(error),
     };
 
-    // Actually go online, per item, instead of merely reporting that we did.
-    // This used to compute `mode` and hand it to the renderer without ever
-    // running an online check, so a batch could print `mode: online` having
-    // made no network call at all.
+    // Actually go online, per item: the reported `mode: online` must mean
+    // that the network checks were run, never merely that they were requested.
     let config = OnlineConfig::default();
     let deferred = runtime
         .block_on(async {
@@ -351,9 +350,9 @@ fn reason_str(verdict: ReceiptVerdict) -> &'static str {
 ///
 /// # The elaboration must come from the cause
 ///
-/// This used to attach the first refuted anchor's `error` text whatever the
-/// top-level reason was. A receipt refuted by a broken Super-Tree proof, one
-/// of whose anchors separately failed to parse, printed:
+/// Attaching the first refuted anchor's `error` text whatever the top-level
+/// reason was would be wrong. A receipt refuted by a broken Super-Tree proof,
+/// one of whose anchors separately failed to parse, would print:
 ///
 /// ```text
 /// Verification failed: super_inclusion_proof_invalid: RFC 3161 parse error: CMS ContentInfo parse failed
@@ -367,7 +366,7 @@ fn reason_str(verdict: ReceiptVerdict) -> &'static str {
 /// So an anchor's prose is used only when that anchor's own reason code is
 /// the verdict's reason code.
 ///
-/// # That condition is now unreachable, and the guard stays
+/// # That condition is currently unreachable, and the guard stays
 ///
 /// [`Status::Invalid`] is reached only from
 /// [`SingleVerificationResult::receipt_refutation`], whose codes are all
@@ -464,8 +463,8 @@ fn trust_hint(result: &SingleVerificationResult) -> String {
                 "no block header was obtained for this anchor; re-run with network access"
                     .to_string()
             }
-            // Both used to fall into the catch-all below, which reads
-            // "missing trust material" -- advice that is simply false here.
+            // Handled apart from the catch-all below, which reads
+            // "missing trust material" -- advice that is false here.
             // Certificates have nothing to do with two APIs contradicting
             // each other, or with only one of them answering.
             ReasonCode::BitcoinProvidersDisagree => {
