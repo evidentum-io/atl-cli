@@ -1,0 +1,9 @@
+{
+  "args": [
+    "verify",
+    "files/document.pdf",
+    "receipts/invalid/later_minor_version.atl"
+  ],
+  "code": 2,
+  "json": null
+}

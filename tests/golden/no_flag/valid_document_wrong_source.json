@@ -1,0 +1,53 @@
+{
+  "args": [
+    "verify",
+    "files/contract.pdf",
+    "receipts/valid/document.pdf.atl"
+  ],
+  "code": 1,
+  "json": {
+    "status": "invalid",
+    "reason_code": "file_hash_mismatch",
+    "anchor_status": {
+      "state": "none_verified",
+      "verified": 0,
+      "presented": 0
+    },
+    "mode": "offline",
+    "source_file": "<test_data>/files/contract.pdf",
+    "receipt_file": "<test_data>/receipts/valid/document.pdf.atl",
+    "file_hash": {
+      "computed": "sha256:b66c9d3ea916cc3dff65b61f02ad6137c6c90ba16cd9cb9712db01d618f12a3b",
+      "expected": "sha256:90d85cbe4e80ec4cccf9703cd6aeb0207896c254e20574cd066973b1c30a35cd",
+      "match": false
+    },
+    "verification": null,
+    "assessment": {
+      "evidence": {
+        "established": false,
+        "verified_anchors": 0,
+        "refuted_anchors": 0,
+        "total_anchors": 0,
+        "refuted_by": "file_hash_mismatch"
+      },
+      "policy": {
+        "profile": "all-anchors",
+        "requirement": "every anchor the receipt presents must be verified (default)",
+        "satisfied": false,
+        "max_trust_profile": false
+      },
+      "coverage": {
+        "complete": false,
+        "accepted_with_gaps": false,
+        "unresolved": [],
+        "refuted": []
+      }
+    },
+    "errors": [
+      {
+        "type": "file_hash_mismatch",
+        "message": "File hash does not match receipt"
+      }
+    ]
+  }
+}

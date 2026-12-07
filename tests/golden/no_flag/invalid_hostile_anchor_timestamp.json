@@ -1,0 +1,102 @@
+{
+  "args": [
+    "verify",
+    "files/document.pdf",
+    "receipts/invalid/hostile_anchor_timestamp.atl"
+  ],
+  "code": 1,
+  "json": {
+    "status": "invalid",
+    "reason_code": "file_hash_mismatch",
+    "anchor_status": {
+      "state": "none_verified",
+      "verified": 0,
+      "presented": 2
+    },
+    "mode": "offline",
+    "source_file": "<test_data>/files/document.pdf",
+    "receipt_file": "<test_data>/receipts/invalid/hostile_anchor_timestamp.atl",
+    "file_hash": {
+      "computed": "sha256:90d85cbe4e80ec4cccf9703cd6aeb0207896c254e20574cd066973b1c30a35cd",
+      "expected": "sha256:94ee059335e587e501cc4bf90613e0814f00a7b08bc7c648fd865a2af6a22cc2",
+      "match": false
+    },
+    "verification": null,
+    "anchor_verification": {
+      "all_verified": false,
+      "results": [
+        {
+          "type": "rfc3161",
+          "verified": false,
+          "state": "refuted",
+          "reason_code": "tsa_token_unparsable",
+          "error": "RFC 3161 parse error: CMS ContentInfo parse failed: unknown/unsupported ASN.1 DER tag: 0x00"
+        },
+        {
+          "type": "bitcoin_ots",
+          "verified": false,
+          "state": "not_checked",
+          "reason_code": "bitcoin_block_not_checked",
+          "proof_block_height": 932897,
+          "proof_block_heights": [
+            932897
+          ],
+          "receipt_block_height": 932897,
+          "receipt_block_time": "2026-01-19T07:01:20+00:00",
+          "claimed_time_check": "not_compared",
+          "error": "Bitcoin block not fetched: the OTS proof's merkle root was not compared against any block header, and neither was the block time the receipt states (re-run with network access)",
+          "target_hash": "sha256:d7b9361804864352cba323e3e5fa56aa2b64bf9299fa71b1df8b48cc97c5eebb",
+          "operation_count": 39,
+          "computed_root": "sha256:2f826dce65159ccc8f74da5305cb28267ef04161d92fb798f293e62670a8206f"
+        }
+      ]
+    },
+    "assessment": {
+      "evidence": {
+        "established": false,
+        "verified_anchors": 0,
+        "refuted_anchors": 1,
+        "total_anchors": 2,
+        "refuted_by": "file_hash_mismatch"
+      },
+      "policy": {
+        "profile": "all-anchors",
+        "requirement": "every anchor the receipt presents must be verified (default)",
+        "satisfied": false,
+        "max_trust_profile": false
+      },
+      "coverage": {
+        "complete": false,
+        "accepted_with_gaps": false,
+        "unresolved": [
+          {
+            "type": "bitcoin_ots",
+            "state": "not_checked",
+            "reason_code": "bitcoin_block_not_checked"
+          }
+        ],
+        "refuted": [
+          {
+            "type": "rfc3161",
+            "state": "refuted",
+            "reason_code": "tsa_token_unparsable"
+          }
+        ]
+      }
+    },
+    "errors": [
+      {
+        "type": "file_hash_mismatch",
+        "message": "File hash does not match receipt"
+      },
+      {
+        "type": "tsa_token_unparsable_detail",
+        "message": "RFC 3161 parse error: CMS ContentInfo parse failed: unknown/unsupported ASN.1 DER tag: 0x00"
+      },
+      {
+        "type": "bitcoin_block_not_checked_detail",
+        "message": "Bitcoin block not fetched: the OTS proof's merkle root was not compared against any block header, and neither was the block time the receipt states (re-run with network access)"
+      }
+    ]
+  }
+}

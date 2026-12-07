@@ -12,6 +12,7 @@ use crate::cli::VerificationMode;
 use crate::error::CliResult;
 use crate::verify::anchor::{AnchorDetails, AnchorVerificationResult};
 use crate::verify::batch::{BatchItemResult, BatchVerificationResult};
+use crate::verify::log_key::CheckpointSignature;
 use crate::verify::policy::{TrustAssessment, UnresolvedAnchor};
 use crate::verify::single::SingleVerificationResult;
 use crate::verify::verdict::{ReasonCode, ReceiptVerdict, Status};
@@ -125,11 +126,19 @@ struct VerificationJson {
     /// `anchor_verification` to judge trust; do not read `proofs_valid:
     /// true` as "this receipt is verified". See `ProofVerdict::proofs_valid`.
     proofs_valid: bool,
+    /// `"verified"` / `"failed"` / `"not_checked"`: the checkpoint signature
+    /// under the key given with `--log-key` (`"not_checked"` without one).
+    checkpoint_signature: &'static str,
 }
 
 impl VerificationJson {
-    fn from_verdict(entry_id: String, verdict: crate::verify::ProofVerdict) -> Self {
+    fn from_verdict(
+        entry_id: String,
+        verdict: crate::verify::ProofVerdict,
+        signature: CheckpointSignature,
+    ) -> Self {
         Self {
+            checkpoint_signature: signature.as_json_str(),
             entry_id,
             inclusion_valid: verdict.inclusion_valid,
             super_inclusion_valid: verdict.super_proof.map(|s| s.inclusion_valid),
@@ -178,8 +187,8 @@ fn build_single_result_json(
             VerificationMode::Online => "online",
             VerificationMode::Offline => "offline",
         },
-        source_file: result.source_path.display().to_string(),
-        receipt_file: result.receipt_path.display().to_string(),
+        source_file: crate::verify::display_name::path_display_name(&result.source_path),
+        receipt_file: crate::verify::display_name::path_display_name(&result.receipt_path),
         file_hash: FileHashJson {
             computed: format!("sha256:{}", hex::encode(result.file_hash)),
             expected: result.receipt.entry().payload_hash.clone(),
@@ -189,6 +198,7 @@ fn build_single_result_json(
             Some(VerificationJson::from_verdict(
                 result.receipt.entry().id.to_string(),
                 result.proof_verdict(),
+                result.signature,
             ))
         } else {
             None
@@ -353,17 +363,22 @@ struct SummaryJson {
 struct ConsistencyJson {
     status: &'static str,
     /// How many distinct log instances the participants came from, counted
-    /// by the ATL v2.0 §3.3.2 identifier `genesis_super_root`.
+    /// by the ATL v2.0 §3.3.2 identifier `genesis_super_root`: the instances
+    /// presented, not the instances compared. An instance with a single
+    /// receipt is counted here and has no comparison.
     ///
     /// More than one is reported, never punished: §5.4.3 defines no error
     /// for receipts whose identifiers differ, and calling that `failed` made
-    /// the batch exit 1 on evidence that is entirely sound. Each log
-    /// instance is checked separately; `status` covers all of them.
+    /// the batch exit 1 on evidence that is entirely sound. Comparisons run
+    /// within one log instance only; `status` covers the comparisons that ran.
     log_instances: usize,
     /// The §3.3.2 identifier all participants share — absent when
     /// `log_instances > 1`, because then there is no single one to name.
     genesis_super_root: Option<String>,
+    /// Number of participants (receipts with a `super_proof`), including those
+    /// of single-receipt log instances that appear in no comparison.
     receipt_count: usize,
+    /// Comparisons that were run and held; `cross_checks` lists the ones run.
     cross_checks_passed: usize,
     cross_checks: Vec<CrossCheckJson>,
 }
@@ -408,6 +423,9 @@ struct BatchItemJson {
     reason_code: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     file_hash_match: Option<bool>,
+    /// `"verified"` / `"failed"` / `"not_checked"`; `null` for an item that
+    /// has no verification result (`no_receipt`, `no_source`, `error`).
+    checkpoint_signature: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     super_root: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -432,6 +450,7 @@ fn batch_item_json(result: &SingleVerificationResult) -> BatchItemJson {
         assessment: Some(build_assessment(&result.assessment())),
         reason_code: verdict.reason_code.map(ReasonCode::as_str),
         file_hash_match: Some(result.file_hash_valid),
+        checkpoint_signature: Some(result.signature.as_json_str()),
         super_root,
         data_tree_index,
         // `error` is for outcomes that did not reach acceptance. Only
@@ -445,10 +464,7 @@ fn batch_item_json(result: &SingleVerificationResult) -> BatchItemJson {
 }
 
 fn file_name(path: &std::path::Path) -> String {
-    path.file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .to_string()
+    crate::verify::display_name::file_display_name(path)
 }
 
 pub fn print_batch_result(
@@ -533,6 +549,7 @@ pub fn print_batch_result(
                 assessment: None,
                 reason_code: Some(ReasonCode::BatchItemsErrored.as_str()),
                 file_hash_match: None,
+                checkpoint_signature: None,
                 super_root: None,
                 data_tree_index: None,
                 error: Some(error.to_string()),
@@ -550,6 +567,7 @@ pub fn print_batch_result(
                 assessment: None,
                 reason_code: Some(ReasonCode::BatchItemsUnmatched.as_str()),
                 file_hash_match: None,
+                checkpoint_signature: None,
                 super_root: None,
                 data_tree_index: None,
                 error: None,
@@ -561,6 +579,7 @@ pub fn print_batch_result(
                 assessment: None,
                 reason_code: Some(ReasonCode::BatchItemsUnmatched.as_str()),
                 file_hash_match: None,
+                checkpoint_signature: None,
                 super_root: None,
                 data_tree_index: None,
                 error: None,
@@ -577,8 +596,8 @@ pub fn print_batch_result(
             VerificationMode::Offline => "offline",
         },
         policy_profile: result.policy.as_str(),
-        source_dir: source_dir.display().to_string(),
-        receipt_dir: receipt_dir.display().to_string(),
+        source_dir: crate::verify::display_name::path_display_name(source_dir),
+        receipt_dir: crate::verify::display_name::path_display_name(receipt_dir),
         summary: SummaryJson {
             total,
             valid: result.valid_count,
@@ -1385,6 +1404,7 @@ mod tests {
 
     fn single_result(file_hash_valid: bool, core_valid: bool) -> SingleVerificationResult {
         SingleVerificationResult {
+            signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
             source_path: PathBuf::from("test.pdf"),
             receipt_path: PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],

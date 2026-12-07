@@ -679,8 +679,11 @@ brand. All trust material is supplied from outside:
 - `--tsa-intermediates <path>` — certificates used only to **bridge a gap**
   in a token's own certificate set. They confer no trust: a chain walking
   through one must still reach an anchor.
+- `--log-key base64:<key>` — the log operator's Ed25519 public key, used to
+  check the signature on each receipt's checkpoint (ATL §5.2). See
+  "The log operator's key" below.
 
-Both accept a PEM file (one or more concatenated certificates), a single DER
+`--tsa-trust-store` and `--tsa-intermediates` accept a PEM file (one or more concatenated certificates), a single DER
 certificate, or a directory of either.
 
 Keeping the roles apart matters. Some TSAs (Sectigo, DigiCert) issue tokens
@@ -707,6 +710,50 @@ anchor however you named it. (The *receipt* is then `untrusted`, not
 `invalid` — see "A refuted anchor is not a refuted receipt" above.) A timestamp's entire claim is temporal, so reporting a
 chain as sound at `genTime` for a signer that had already expired then would
 assert something nobody checked.
+
+### The log operator's key
+
+`--log-key` takes `base64:` followed by the standard, padded base64 of the
+32-byte Ed25519 public key (51 characters in all). Anything else — another
+alphabet, no padding, whitespace, hex, PEM, a file path, the JSON answer of the
+endpoint below — is an argument error (exit 2) before any file is hashed, and
+so is repeating the flag.
+
+Evidentum publishes its key, free and without an API key, at
+
+```
+curl https://api.evidentum.io/v1/log-key
+{"key":"base64:...","key_id":"sha256:...","sig_alg":"ed25519"}
+```
+
+Take the `key` member and pass it as the flag value. **Fetch it once and pin
+it**; this tool never downloads the key itself, because a key fetched at every
+verification from the operator that issued the receipt pins nothing. Check
+that the `key_id` you were given is the SHA-256 of the key if you want to be
+sure which key you hold.
+
+With the flag, every receipt's checkpoint signature is verified under that
+key (in batch mode, the one key is applied to every receipt):
+
+- the signature verifies — each receipt reports `checkpoint_signature:
+  verified` and the verdict is decided by the anchors as before;
+- it does not verify, or the checkpoint's `key_id` is not the SHA-256 of the
+  key — `checkpoint_signature: failed`, the receipt is `invalid`, exit 1, and
+  `reason_code` is `checkpoint_signature_invalid` unless an earlier refutation
+  (a source file that does not match, a broken proof) comes first.
+
+Without the flag the signature is not checked, nothing else changes, and the
+status reads `not_checked`. In JSON it is `verification.checkpoint_signature`
+(single file) and `items[].checkpoint_signature` (batch; `null` for an item
+with no verification result). The human-readable single-file output prints one
+`Checkpoint signature:` line.
+
+The check is made under the one key you give. A receipt signed by a different
+key of the same log — after a future key change, for example — fails it, and
+that does not mean the receipt is invalid in any absolute sense. A valid
+signature is an integrity check, not an anchor of trust: it proves the
+checkpoint came from the holder of the key you pinned, not that the key is the
+operator's.
 
 ## What "the Bitcoin anchor was checked" actually means
 

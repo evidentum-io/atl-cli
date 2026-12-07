@@ -127,6 +127,7 @@ fn execute_single(
         &verify_args.source,
         &verify_args.receipt,
         trust_store,
+        verify_args.log_key.as_ref(),
         policy,
     )?;
 
@@ -178,6 +179,7 @@ fn execute_batch(
         &verify_args.source,
         &verify_args.receipt,
         trust_store,
+        verify_args.log_key.as_ref(),
         policy,
     )?;
 
@@ -522,6 +524,7 @@ mod tests {
             (ReasonCode::BitcoinSingleSourceOnly, "uncorroborated"),
         ] {
             let result = SingleVerificationResult {
+                signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
                 source_path: std::path::PathBuf::from("f.txt"),
                 receipt_path: std::path::PathBuf::from("f.txt.atl"),
                 file_hash: [0u8; 32],
@@ -561,6 +564,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         let args = Args {
             command: Command::Inspect(crate::cli::InspectArgs {
@@ -585,6 +589,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         let args = Args {
             command: Command::Inspect(crate::cli::InspectArgs {
@@ -624,6 +629,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
 
         let args = Args {
@@ -636,6 +642,7 @@ mod tests {
                 allow_single_anchor: false,
                 tsa_trust_store: None,
                 tsa_intermediates: None,
+                log_key: None,
             }),
             quiet: true,
             json: false,

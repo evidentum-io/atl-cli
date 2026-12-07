@@ -1,0 +1,58 @@
+{
+  "args": [
+    "verify",
+    "files/document.pdf",
+    "receipts/valid/document.pdf.atl"
+  ],
+  "code": 3,
+  "json": {
+    "status": "untrusted",
+    "reason_code": "receipt_unanchored",
+    "anchor_status": {
+      "state": "none_verified",
+      "verified": 0,
+      "presented": 0
+    },
+    "mode": "offline",
+    "source_file": "<test_data>/files/document.pdf",
+    "receipt_file": "<test_data>/receipts/valid/document.pdf.atl",
+    "file_hash": {
+      "computed": "sha256:90d85cbe4e80ec4cccf9703cd6aeb0207896c254e20574cd066973b1c30a35cd",
+      "expected": "sha256:90d85cbe4e80ec4cccf9703cd6aeb0207896c254e20574cd066973b1c30a35cd",
+      "match": true
+    },
+    "verification": {
+      "entry_id": "550e8400-e29b-41d4-a716-446655440000",
+      "inclusion_valid": true,
+      "super_inclusion_valid": true,
+      "super_consistency_valid": true,
+      "proofs_valid": true
+    },
+    "assessment": {
+      "evidence": {
+        "established": false,
+        "verified_anchors": 0,
+        "refuted_anchors": 0,
+        "total_anchors": 0
+      },
+      "policy": {
+        "profile": "all-anchors",
+        "requirement": "every anchor the receipt presents must be verified (default)",
+        "satisfied": false,
+        "max_trust_profile": false
+      },
+      "coverage": {
+        "complete": true,
+        "accepted_with_gaps": false,
+        "unresolved": [],
+        "refuted": []
+      }
+    },
+    "errors": [
+      {
+        "type": "receipt_unanchored",
+        "message": "No anchor was verified, so ATL v2.0 5.5's floor is unmet. See anchor_status.presented for whether any were offered at all"
+      }
+    ]
+  }
+}

@@ -3,7 +3,9 @@
 pub mod anchor;
 pub mod batch;
 pub mod consistency;
+pub mod display_name;
 pub mod file;
+pub mod log_key;
 pub mod policy;
 pub mod single;
 pub mod trust_store;

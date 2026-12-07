@@ -9,6 +9,21 @@ Section references are to the ATL Protocol v2.0 specification.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-07
+
+### Added — `--log-key`: checkpoint-signature verification
+
+`atl-cli verify` accepts `--log-key base64:<key>`, the log operator's pinned
+Ed25519 public key, and checks the checkpoint signature under it (§5.2) in
+single-file and batch mode. A signature that does not verify, or a checkpoint
+`key_id` that is not the key's SHA-256, makes the receipt `invalid`
+(`checkpoint_signature_invalid`, exit 1). The status is reported as
+`verification.checkpoint_signature` / `items[].checkpoint_signature` in JSON
+(`verified`, `failed`, `not_checked`) and as one `Checkpoint signature:` line
+in the human-readable single-file output. Without the flag the signature is
+not checked and the status, reason code and exit code are unchanged. The key
+is never fetched by the tool.
+
 ### Fixed — the reason the tool gives was a relay's to choose
 
 A receipt's `anchors` array is covered by neither the leaf hash nor the

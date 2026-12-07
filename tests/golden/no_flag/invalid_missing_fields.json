@@ -1,0 +1,9 @@
+{
+  "args": [
+    "verify",
+    "files/document.pdf",
+    "receipts/invalid/missing_fields.atl"
+  ],
+  "code": 2,
+  "json": null
+}

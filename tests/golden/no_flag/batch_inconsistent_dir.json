@@ -1,0 +1,101 @@
+{
+  "args": [
+    "verify",
+    "batch/inconsistent/files",
+    "batch/inconsistent/receipts"
+  ],
+  "code": 3,
+  "json": {
+    "status": "untrusted",
+    "reason_code": "batch_items_untrusted",
+    "mode": "offline",
+    "policy_profile": "all-anchors",
+    "source_dir": "<test_data>/batch/inconsistent/files",
+    "receipt_dir": "<test_data>/batch/inconsistent/receipts",
+    "summary": {
+      "total": 2,
+      "valid": 0,
+      "unanchored": 2,
+      "untrusted": 0,
+      "invalid": 0,
+      "errors": 0,
+      "unmatched": 0
+    },
+    "consistency": {
+      "status": "not_checked",
+      "log_instances": 2,
+      "genesis_super_root": null,
+      "receipt_count": 2,
+      "cross_checks_passed": 0,
+      "cross_checks": []
+    },
+    "items": [
+      {
+        "file": "file-a.pdf",
+        "receipt": "file-a.pdf.atl",
+        "status": "untrusted",
+        "assessment": {
+          "evidence": {
+            "established": false,
+            "verified_anchors": 0,
+            "refuted_anchors": 0,
+            "total_anchors": 0
+          },
+          "policy": {
+            "profile": "all-anchors",
+            "requirement": "every anchor the receipt presents must be verified (default)",
+            "satisfied": false,
+            "max_trust_profile": false
+          },
+          "coverage": {
+            "complete": true,
+            "accepted_with_gaps": false,
+            "unresolved": [],
+            "refuted": []
+          }
+        },
+        "reason_code": "receipt_unanchored",
+        "file_hash_match": true,
+        "super_root": "sha256:1f5bacb59f982e1fce8bb45bec71db1a2e79a61906b924c2e0a6b71102bd448b",
+        "data_tree_index": 0,
+        "error": "No anchor was verified, so ATL v2.0 5.5's floor is unmet. See anchor_status.presented for whether any were offered at all"
+      },
+      {
+        "file": "file-b.pdf",
+        "receipt": "file-b.pdf.atl",
+        "status": "untrusted",
+        "assessment": {
+          "evidence": {
+            "established": false,
+            "verified_anchors": 0,
+            "refuted_anchors": 0,
+            "total_anchors": 0
+          },
+          "policy": {
+            "profile": "all-anchors",
+            "requirement": "every anchor the receipt presents must be verified (default)",
+            "satisfied": false,
+            "max_trust_profile": false
+          },
+          "coverage": {
+            "complete": true,
+            "accepted_with_gaps": false,
+            "unresolved": [],
+            "refuted": []
+          }
+        },
+        "reason_code": "receipt_unanchored",
+        "file_hash_match": true,
+        "super_root": "sha256:f66197b5e06f14cd27cff1fa2137337803a83aadcc4cf3905c4bc3f9bffebca7",
+        "data_tree_index": 0,
+        "error": "No anchor was verified, so ATL v2.0 5.5's floor is unmet. See anchor_status.presented for whether any were offered at all"
+      }
+    ],
+    "errors": [
+      {
+        "type": "batch_items_untrusted",
+        "message": "One or more items could not be verified to completion; none was refuted"
+      }
+    ]
+  }
+}
