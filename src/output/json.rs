@@ -39,13 +39,12 @@ struct SingleResultJson {
     /// How many anchors were **presented**, how many were **verified**, and
     /// the state that follows from the second number alone.
     ///
-    /// This was a single string, `"anchored"` / `"unanchored"`, computed
-    /// from `receipt.anchors().is_empty()`. That made it a relay's to
-    /// choose: appending one rubbish anchor to a Receipt-Lite flipped it to
-    /// `"anchored"`, so a receipt that had never been anchored stopped
-    /// looking unanchored — on the word of somebody who supplied no key.
+    /// A single `"anchored"` / `"unanchored"` string computed from whether
+    /// the `anchors` array is empty would be a relay's to choose: appending
+    /// one rubbish anchor to a Receipt-Lite would flip it to `"anchored"`,
+    /// on the word of somebody who supplied no key.
     ///
-    /// The two numbers are different facts and are now reported as two.
+    /// The two numbers are different facts and are reported as two.
     /// `presented` describes the document that arrived and moves with it;
     /// `verified` counts anchors bearing a timestamp over this receipt's own
     /// root that chain to a trust root the caller supplied, which nothing a
@@ -62,15 +61,14 @@ struct SingleResultJson {
     /// coverage -- reported separately from `status`, which can only carry
     /// one of them.
     ///
-    /// **Always present.** It used to be omitted for a receipt presenting no
-    /// anchors, on the grounds that there was no quorum to report on. But
-    /// presence was then a function of the `anchors` array, which is
-    /// authenticated by nothing: appending one rubbish anchor to a
-    /// Receipt-Lite made four unmovable fields --
+    /// **Always present**, even for a receipt presenting no anchors.
+    /// Omitting it there would make its presence a function of the `anchors`
+    /// array, which is authenticated by nothing: appending one rubbish
+    /// anchor to a Receipt-Lite would make four unmovable fields --
     /// `evidence.established`, `evidence.verified_anchors`,
     /// `evidence.refuted_by`, `policy.max_trust_profile` -- appear where
-    /// there had been nothing, so a consumer reading them had to handle an
-    /// absence a stranger controlled. They are all answerable for a receipt
+    /// there had been nothing, so a consumer reading them would have to
+    /// handle an absence a stranger controls. They are all answerable for a receipt
     /// with no anchors (`false`, `0`, `null`, `false`), and answering them
     /// costs nothing.
     assessment: AssessmentJson,
@@ -129,6 +127,9 @@ struct VerificationJson {
     /// `"verified"` / `"failed"` / `"not_checked"`: the checkpoint signature
     /// under the key given with `--log-key` (`"not_checked"` without one).
     checkpoint_signature: &'static str,
+    /// How this report was produced: declared receipt version, applied
+    /// rules and algorithm, the `--log-key` fingerprint, and the verifier.
+    method: crate::verify::method::VerificationMethod,
 }
 
 impl VerificationJson {
@@ -136,8 +137,10 @@ impl VerificationJson {
         entry_id: String,
         verdict: crate::verify::ProofVerdict,
         signature: CheckpointSignature,
+        method: crate::verify::method::VerificationMethod,
     ) -> Self {
         Self {
+            method,
             checkpoint_signature: signature.as_json_str(),
             entry_id,
             inclusion_valid: verdict.inclusion_valid,
@@ -162,8 +165,8 @@ struct ErrorJson {
 /// differently-shaped documents. `mode` says whether any network-backed
 /// check ran.
 ///
-/// Split out from [`print_single_result`] so tests can inspect the resulting
-/// fields directly instead of parsing captured stdout.
+/// Builds the document that [`print_single_result`] prints, so tests can
+/// inspect the resulting fields directly instead of parsing captured stdout.
 fn build_single_result_json(
     result: &SingleVerificationResult,
     mode: VerificationMode,
@@ -199,6 +202,7 @@ fn build_single_result_json(
                 result.receipt.entry().id.to_string(),
                 result.proof_verdict(),
                 result.signature,
+                result.method.clone(),
             ))
         } else {
             None
@@ -226,15 +230,14 @@ fn build_errors(verdict: ReceiptVerdict, result: &SingleVerificationResult) -> V
 
     // Entry 0 is the receipt's own reason, and it is always present.
     //
-    // The `_detail` entries used to be filtered to anchors whose code
-    // *equalled* the top-level reason -- which, while the top-level reason
-    // was itself an anchor's code, meant the array a machine consumer reads
-    // was chosen by whoever last handled the receipt. Against a clean
-    // Receipt-Lite the whole array went from `[receipt_unanchored]` to
-    // `[anchor_target_hash_mismatch, ..._detail]`: the receipt-level
-    // statement did not merely lose its place, it was gone.
+    // The `_detail` entries are not filtered to anchors whose code
+    // *equals* the top-level reason: that would let whoever last handled the
+    // receipt choose the array a machine consumer reads. Against a clean
+    // Receipt-Lite the array would go from `[receipt_unanchored]` to
+    // `[anchor_target_hash_mismatch, ..._detail]`, and the receipt-level
+    // statement would be gone.
     //
-    // Now the receipt's reason leads and every anchor that did not verify
+    // The receipt's reason leads and every anchor that did not verify
     // follows, so a relay can only ever *add* to this array. That it can add
     // is unavoidable and correct -- an appended anchor must be visible.
     let mut errors = vec![ErrorJson {
@@ -347,9 +350,6 @@ struct SummaryJson {
     /// untrustworthy, and such an item's own `status` is `"untrusted"` with
     /// `reason_code` `"receipt_unanchored"`. It is counted apart only
     /// because no trust material a caller could supply would change it.
-    ///
-    /// Renamed from `pending`, which named an exit-0 success this outcome is
-    /// not.
     unanchored: usize,
     /// Items that were not refuted but could not be verified to completion
     /// — no configured trust root, or a check that could not be performed.
@@ -393,9 +393,9 @@ struct CrossCheckJson {
     /// `genesis_super_root` and valid `consistency_to_origin` proofs, so
     /// "the log history between them was not modified".
     ///
-    /// This field was `included`, which said one receipt's Super-Tree had
-    /// been shown to contain the other's. No receipt carries such a proof
-    /// and nothing checks it; §5.4.2 proves only that the genesis state is a
+    /// It does not claim that one receipt's Super-Tree was shown to contain
+    /// the other's: no receipt carries such a proof and nothing checks it;
+    /// §5.4.2 proves only that the genesis state is a
     /// prefix of each receipt's own current state. A Split-View (fork) is
     /// not ruled out here — per §7.3.2 that defence is a verified external
     /// anchor.
@@ -426,6 +426,11 @@ struct BatchItemJson {
     /// `"verified"` / `"failed"` / `"not_checked"`; `null` for an item that
     /// has no verification result (`no_receipt`, `no_source`, `error`).
     checkpoint_signature: Option<&'static str>,
+    /// `ProofVerdict::proofs_valid()` of the item; `null` for an item that
+    /// has no verification result.
+    proofs_valid: Option<bool>,
+    /// The verification method; `null` for an item with no result.
+    method: Option<crate::verify::method::VerificationMethod>,
     #[serde(skip_serializing_if = "Option::is_none")]
     super_root: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -451,6 +456,8 @@ fn batch_item_json(result: &SingleVerificationResult) -> BatchItemJson {
         reason_code: verdict.reason_code.map(ReasonCode::as_str),
         file_hash_match: Some(result.file_hash_valid),
         checkpoint_signature: Some(result.signature.as_json_str()),
+        proofs_valid: Some(result.proof_verdict().proofs_valid()),
+        method: Some(result.method.clone()),
         super_root,
         data_tree_index,
         // `error` is for outcomes that did not reach acceptance. Only
@@ -473,9 +480,9 @@ pub fn print_batch_result(
     source_dir: &std::path::Path,
     receipt_dir: &std::path::Path,
 ) -> CliResult<()> {
-    // Single source of truth for the total: computing it inline here
-    // once omitted `untrusted_count` and printed a total that did not
-    // match the rows beneath it.
+    // Single source of truth for the total: computing it inline could
+    // omit `untrusted_count` and print a total that does not match the
+    // rows beneath it.
     let total = result.total_count();
 
     // The receipts that took part come from the consistency result itself,
@@ -550,6 +557,8 @@ pub fn print_batch_result(
                 reason_code: Some(ReasonCode::BatchItemsErrored.as_str()),
                 file_hash_match: None,
                 checkpoint_signature: None,
+                proofs_valid: None,
+                method: None,
                 super_root: None,
                 data_tree_index: None,
                 error: Some(error.to_string()),
@@ -568,6 +577,8 @@ pub fn print_batch_result(
                 reason_code: Some(ReasonCode::BatchItemsUnmatched.as_str()),
                 file_hash_match: None,
                 checkpoint_signature: None,
+                proofs_valid: None,
+                method: None,
                 super_root: None,
                 data_tree_index: None,
                 error: None,
@@ -580,6 +591,8 @@ pub fn print_batch_result(
                 reason_code: Some(ReasonCode::BatchItemsUnmatched.as_str()),
                 file_hash_match: None,
                 checkpoint_signature: None,
+                proofs_valid: None,
+                method: None,
                 super_root: None,
                 data_tree_index: None,
                 error: None,
@@ -611,7 +624,7 @@ pub fn print_batch_result(
         items,
         // Same rule as the per-item field: a run that exits 0 must not also
         // hand back a non-empty `errors`. Only `valid` exits 0, so the test
-        // is now simply "was this accepted".
+        // is simply "was this accepted".
         errors: match verdict.reason_code {
             Some(reason) if !matches!(verdict.status, Status::Valid) => {
                 vec![ErrorJson {
@@ -697,13 +710,10 @@ struct AnchorResultJson {
     /// The block height the **OTS proof's** earliest Bitcoin attestation
     /// carries, emitted only when `verified` is `false`.
     ///
-    /// Named for its claimant. It was `claimed_block_height`, which said
-    /// that *something* claimed it without saying what — and the prose
-    /// beside it attributed it to the receipt, which was simply wrong: the
-    /// receipt's own `bitcoin_block_height` was read nowhere in this crate
-    /// and is now published separately as `receipt_block_height`. Two
-    /// distinct assertions had one name between them, and the one that could
-    /// be attacked independently was invisible.
+    /// Named for its claimant: the OTS proof, not the receipt. The receipt's
+    /// own `bitcoin_block_height` is a distinct assertion, published
+    /// separately as `receipt_block_height`, so the two can each be checked
+    /// and attacked independently.
     ///
     /// Attacker-controlled until a block at that height has been fetched and
     /// matched, so it keeps the un-established marking an unverified
@@ -730,10 +740,9 @@ struct AnchorResultJson {
     /// Emitted for every `bitcoin_ots` anchor, verified or not — and,
     /// deliberately, for one rejected before its proof ever decoded. Those
     /// are the anchors where a reader most wants to see what the receipt
-    /// asserted, and they used to publish nothing: the early rejections
-    /// built an `AnchorDetails::Unknown`, whose serialization drops every
-    /// Bitcoin field, so this documented promise was false exactly where it
-    /// mattered.
+    /// asserted. The early rejections therefore carry the Bitcoin details
+    /// too, rather than an `AnchorDetails::Unknown`, whose serialization
+    /// drops every Bitcoin field.
     ///
     /// It is the receipt's own assertion, checked against
     /// `proof_block_heights` (ATL v2.0 §5.5.2 step 5); a claim matching none
@@ -764,14 +773,13 @@ struct AnchorResultJson {
     /// `bitcoin_merkle_root_mismatch`.
     ///
     /// `reported_`, not `claimed_`: nobody asserted it, this run asked and
-    /// was told. Not `observed_` either, which was the previous name and
-    /// went too far in the other direction — this tool queries HTTP APIs, it
-    /// does not observe the Bitcoin network, and `observed` invited exactly
-    /// the reading the `on-chain` prose beside it used to make explicit.
+    /// was told. Not `observed_` either, which goes too far in the other
+    /// direction — this tool queries HTTP APIs, it does not observe the
+    /// Bitcoin network.
     ///
     /// What it is not is a fact about *this receipt*: the block's Merkle
     /// root did not match the one the OTS proof computes, so the block
-    /// attests to nothing here. It is kept, and kept renamed, because it is
+    /// attests to nothing here. It is kept, under this name, because it is
     /// real diagnostic material that must not be readable as "this is when
     /// your evidence existed". `block_sources` says who reported it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1039,18 +1047,17 @@ fn anchor_result_json(anchor: &AnchorVerificationResult) -> AnchorResultJson {
     // - the height is the *OTS proof's* attestation about where in the chain
     //   this anchor lands, so it becomes `proof_block_height`. The receipt's
     //   own `bitcoin_block_height` is a separate assertion and travels under
-    //   `receipt_block_height`; this comment used to conflate the two and
-    //   name a field, `claimed_block_height`, that said neither;
+    //   `receipt_block_height`;
     // - the time is *our observation* of a block we really did fetch, so it
     //   becomes `reported_block_timestamp`. Calling it "claimed" would be a
     //   second falsehood -- nobody claimed it, we asked and were told -- and
     //   calling it "observed" overstates it in the other direction, since
     //   this tool queries HTTP APIs rather than watching the chain.
     //
-    // The time used to be serialized unconditionally, and the online path
+    // The time is not serialized unconditionally, because the online path
     // fetches the block *before* deciding whether its Merkle root matches.
-    // So a refuted anchor -- `bitcoin_merkle_root_mismatch`, the block
-    // proving nothing whatever about this receipt -- still published
+    // A refuted anchor -- `bitcoin_merkle_root_mismatch`, the block proving
+    // nothing whatever about this receipt -- would otherwise publish
     // `block_timestamp` under the plain name, beside `merkle_match: false`.
     // "Named sources reported this block" and "this block dates your
     // evidence" are the distinction this whole tool exists to keep.
@@ -1193,10 +1200,10 @@ fn build_anchor_verification(
 
 /// The three axes, as JSON.
 ///
-/// Answered for every receipt, a Receipt-Lite included. It used to return
-/// `None` when no anchors were presented — which made the object's very
-/// presence a function of the `anchors` array, and that array is
-/// authenticated by nothing. See the field's own documentation.
+/// Answered for every receipt, a Receipt-Lite included: returning `None`
+/// when no anchors were presented would make the object's very presence a
+/// function of the `anchors` array, and that array is authenticated by
+/// nothing. See the field's own documentation.
 fn build_assessment(assessment: &TrustAssessment) -> AssessmentJson {
     AssessmentJson {
         evidence: EvidenceJson {
@@ -1249,9 +1256,9 @@ struct EvidenceJson {
     /// **receipt**, and nothing else. Absent when the receipt was not
     /// refuted, and equal to the top-level `reason_code` when present.
     ///
-    /// It used to fall back to the first refuted anchor's reason, which made
-    /// it a function of the `anchors` array: against a clean Receipt-Lite,
-    /// appending one junk anchor turned `null` into
+    /// It does not fall back to a refuted anchor's reason: that would make
+    /// it a function of the `anchors` array, and appending one junk anchor
+    /// to a clean Receipt-Lite would turn `null` into
     /// `"anchor_target_hash_mismatch"` — a refutation's name on a receipt
     /// nothing had refuted. A refuted anchor is counted by `refuted_anchors`
     /// and listed in `coverage.refuted[]` instead.
@@ -1405,6 +1412,7 @@ mod tests {
     fn single_result(file_hash_valid: bool, core_valid: bool) -> SingleVerificationResult {
         SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: PathBuf::from("test.pdf"),
             receipt_path: PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -1857,8 +1865,8 @@ mod tests {
         assert_eq!(sources[1]["source"], "mempool.space");
         assert_eq!(sources[1]["merkle_root"], "c".repeat(64));
         assert_eq!(json["proof_block_height"], 932_897);
-        // Both claimants, distinguishable. The receipt states a
-        // height of its own, and it used to be published nowhere.
+        // Both claimants, distinguishable: the receipt states a height of
+        // its own, and it is published beside the proof's.
         assert_eq!(json["receipt_block_height"], 932_897);
         assert_eq!(json["receipt_block_time"], "2026-01-19T07:01:20+00:00");
     }
@@ -1930,8 +1938,8 @@ mod tests {
         assert_eq!(json["block_sources"].as_array().map(Vec::len), Some(1));
         assert_eq!(json["block_sources"][0]["source"], "blockstream.info");
         assert_eq!(json["proof_block_height"], 932_897);
-        // Both claimants, distinguishable. The receipt states a
-        // height of its own, and it used to be published nowhere.
+        // Both claimants, distinguishable: the receipt states a height of
+        // its own, and it is published beside the proof's.
         assert_eq!(json["receipt_block_height"], 932_897);
         assert_eq!(json["receipt_block_time"], "2026-01-19T07:01:20+00:00");
     }
@@ -1970,9 +1978,9 @@ mod tests {
     ///
     /// The block was really fetched, so its time is real — and it says
     /// nothing whatever about this receipt, because the Merkle root did not
-    /// match. `block_timestamp` used to be serialized unconditionally, so
-    /// this value went out under the plain name beside `merkle_match:
-    /// false`: a date offered for evidence the same object refutes.
+    /// match. Were `block_timestamp` serialized unconditionally, this value
+    /// would go out under the plain name beside `merkle_match: false`: a
+    /// date offered for evidence the same object refutes.
     #[test]
     fn a_refuted_bitcoin_anchor_publishes_no_established_time() {
         let json = serde_json::to_value(anchor_result_json(&refuted_bitcoin_anchor())).unwrap();
@@ -1997,8 +2005,8 @@ mod tests {
         // Not `claimed_`: nobody asserted it, this run read it off the chain.
         assert_eq!(json["reported_block_timestamp"], "2026-01-19T07:01:20Z");
         assert_eq!(json["proof_block_height"], 932_897);
-        // Both claimants, distinguishable. The receipt states a
-        // height of its own, and it used to be published nowhere.
+        // Both claimants, distinguishable: the receipt states a height of
+        // its own, and it is published beside the proof's.
         assert_eq!(json["receipt_block_height"], 932_897);
         assert_eq!(json["receipt_block_time"], "2026-01-19T07:01:20+00:00");
 

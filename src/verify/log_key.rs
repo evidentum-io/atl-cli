@@ -118,7 +118,7 @@ pub fn parse_log_key(value: &str) -> Result<LogKey, LogKeyError> {
 
 /// The canonical `key_id` of `key`: `sha256:` and the lowercase hex of the
 /// SHA-256 of the 32 key bytes.
-fn canonical_key_id(key: &LogKey) -> String {
+pub(crate) fn canonical_key_id(key: &LogKey) -> String {
     format!("sha256:{}", hex::encode(compute_key_id(key.as_bytes())))
 }
 
@@ -169,8 +169,8 @@ fn require_canonical_key_id(receipt: &Receipt, key: &LogKey, result: &mut Verifi
 /// that does not verify (or a `key_id` that is not the key's SHA-256) is
 /// reported as a receipt-level `SignatureFailed`. A signature the core
 /// accepts under a differently spelled `key_id` is refused here the same way.
-/// Without a key the call is the same anchor-skipping call as before the flag
-/// existed.
+/// Without a key the call is the plain anchor-skipping call, with no signature
+/// check.
 ///
 /// # Errors
 ///

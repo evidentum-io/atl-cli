@@ -1,6 +1,6 @@
 [package]
 name = "atl-cli"
-version = "0.12.0"
+version = "0.13.0"
 edition = "2021"
 rust-version = "1.92.0"
 license = "Apache-2.0"
@@ -52,8 +52,8 @@ once_cell = { version = "1", optional = true }
 [dev-dependencies]
 # Only to build the synthetic multi-attestation OTS proof in
 # `verify::anchor`'s tests: real Evidentum proofs carry a single Bitcoin
-# attestation, so the "claim matches any attestation" rule (ATL v2.0 §5.5.2
-# step 5) has no production fixture to exercise it. Same major line as the
+# attestation, so the "claim matches any attestation" rule of the ATL
+# specification has no production fixture to exercise it. Same major line as the
 # one `atl-core` decodes with.
 base64 = "0.22"
 # Only to re-sign the `test_data` receipt under a fixed seed in the

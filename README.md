@@ -8,9 +8,9 @@ Full documentation is available at:
 
 **https://atl-protocol.org/implementations/atl-cli**
 
-## Breaking change: an unanchored receipt is no longer a success
+## An unanchored receipt is not a success
 
-**A receipt with no verified anchor now exits 3, not 0.** Its status is
+**A receipt with no verified anchor exits 3, not 0.** Its status is
 `untrusted` and its reason code is `receipt_unanchored`. That covers a
 receipt carrying no anchors at all (Receipt-Lite) and one whose anchors all
 failed, without distinguishing them — see "The reason is not a relay's to
@@ -23,10 +23,10 @@ ATL v2.0 §5.5 leaves no room:
 > untrustworthy.
 
 A Receipt-Lite has no anchors, so it has zero verified anchors, so it is
-precisely the case §5.5 names. This tool used to report it as `pending` and
-exit 0 — accepting, under a softer word, exactly what the specification says
-to treat as untrustworthy. A CI job asking `if atl-cli verify …` was told yes
-about a receipt with no external attestation of any kind.
+precisely the case §5.5 names. Reporting it as `pending` with exit 0 would
+accept, under a softer word, exactly what the specification says to treat as
+untrustworthy: a CI job asking `if atl-cli verify …` would be told yes about
+a receipt with no external attestation of any kind.
 
 Nothing about such a receipt is *refuted*: its Merkle proofs may be entirely
 sound, and the output still says so (`verification.proofs_valid` can be
@@ -37,7 +37,7 @@ an ATL receipt exists to make.
 "Pending" survives as a *description* of the state, not as a verdict: the
 JSON reports `anchor_status.presented: 0`, the human output still explains
 the Receipt-Lite tier, and the batch summary counts such items in their own
-`unanchored` bucket. What it no longer is, is exit 0.
+`unanchored` bucket. It is never exit 0.
 
 **If your pipeline depended on exit 0 here, the remedy is an anchored receipt
 (Receipt-TSA or Receipt-Full), not a flag.** `--allow-single-anchor` does not
@@ -170,9 +170,9 @@ checkpoint blob. **Anybody who relays a receipt can rewrite it** — append,
 prepend, reorder, delete — with no key. So no field that speaks for the
 *receipt* may be computed from it.
 
-The top-level `reason_code` used to be the first unresolved anchor's own
-code, falling back to the first refuted one. Against a Receipt-Lite that
-meant:
+The top-level `reason_code` is not the first unresolved anchor's own
+code, nor the first refuted one's. Taking it from an anchor would mean,
+against a Receipt-Lite:
 
 ```
                        reason_code                     anchor_status
@@ -209,12 +209,12 @@ raises it is exactly what a stranger cannot do.
 `.refuted_anchors`. These are where an appended anchor must be visible;
 hiding it would be the opposite defect.
 
-`mode` is on the first list for a reason worth stating plainly. It used to be
-`online` whenever any anchor was a `bitcoin_ots` anchor, so appending one to
-a Receipt-Lite made this tool build a runtime, probe connectivity and emit
-traffic — for a receipt whose every check had already finished locally. A
-stranger with no key could make somebody else's verifier reach out to the
-network. The question is now "is there an anchor a block header would still
+`mode` is on the first list for a reason worth stating plainly. Were it
+`online` whenever any anchor was a `bitcoin_ots` anchor, appending one to a
+Receipt-Lite would make this tool build a runtime, probe connectivity and
+emit traffic — for a receipt whose every check had already finished locally.
+A stranger with no key could make somebody else's verifier reach out to the
+network. The question is "is there an anchor a block header would still
 settle", and an anchor that does not bind to this receipt settles nothing.
 
 ### The one thing a relay can still move
@@ -299,8 +299,8 @@ The counts stay honest. `verified_anchors` may well be non-zero beside
 `established: false`, because the counts describe anchors while the booleans
 describe the receipt. `evidence.refuted_by` names what refuted the
 **receipt**, and nothing else — it is `null` when only an anchor was refuted,
-and equal to the top-level `reason_code` otherwise. It used to fall back to
-the first refuted anchor, which put a refutation's name on a receipt nothing
+and equal to the top-level `reason_code` otherwise. It never falls back to a
+refuted anchor, which would put a refutation's name on a receipt nothing
 had refuted the moment somebody appended one. A refuted anchor is counted by
 `evidence.refuted_anchors` and listed in `coverage.refuted[]`.
 
@@ -405,6 +405,18 @@ What the flag does **not** do:
   'single-anchor' (1 of 2 anchors verified; 1 unresolved)` — never a bare
   `VALID`.
 
+## Output changes in 0.13
+
+Added fields only; nothing was renamed or removed, and exit codes are
+unchanged. A consumer that rejects unknown JSON fields must accept these:
+
+- single file: `verification.method` (object, see *The log operator's key*);
+- batch: `items[].method` (object, `null` for an item with no verification
+  result) and `items[].proofs_valid` (boolean, `null` for an item with no
+  verification result);
+- human-readable single-file output: a `Verification method:` line after the
+  `Checkpoint signature:` line, and a `Log key:` line with `--log-key`.
+
 ## Output changes in 0.9
 
 The JSON gained an `assessment` object (see *Three axes*) and a per-anchor
@@ -478,9 +490,9 @@ chain.
 
 That third row is the sharp case. The online path fetches the block **before**
 deciding whether its Merkle root matches, so a receipt refuted by
-`bitcoin_merkle_root_mismatch` used to publish a genuinely reported block
-time under the plain `block_timestamp` — a date offered for evidence the same
-object refutes, sitting next to `merkle_match: false`. "Named sources
+`bitcoin_merkle_root_mismatch` does not publish a genuinely reported block
+time under the plain `block_timestamp` — that would be a date offered for
+evidence the same object refutes, sitting next to `merkle_match: false`. "Named sources
 reported this block" and "this block dates your evidence" are the distinction
 the whole tool turns on.
 Human output reads `Block #932898 @ 2026-01-19T07:22:22Z (as reported by the
@@ -593,12 +605,11 @@ the summary.
 | an anchor refuted, the receipt not | `untrusted` | `untrusted` | 3 |
 
 The batch's own `reason_code` is `batch_items_untrusted` for all three of the
-non-accepted rows above. It used to be `batch_items_unanchored` whenever any
-item presented no anchors — but bucket membership is decided by that item's
-`anchors` array, so appending one rubbish anchor to one Receipt-Lite in the
-directory changed the whole *batch's* reported reason. The `unanchored`
-summary count survives, because it describes what arrived; the aggregate
-reason does not depend on it.
+non-accepted rows above, never `batch_items_unanchored`: bucket membership
+is decided by that item's `anchors` array, so appending one rubbish anchor
+to one Receipt-Lite in the directory would change the whole *batch's*
+reported reason. The `unanchored` summary count describes what arrived; the
+aggregate reason does not depend on it.
 
 | never paired with a counterpart | `unmatched` | `untrusted` | 3 |
 | could not be read or parsed | `errors` | `error` | 2 |
@@ -608,10 +619,10 @@ Two consequences worth stating, because both were once wrong:
 
 - **A receipt that will not parse exits 2, not 1.** The tool failed to read
   an input; it never got far enough to say anything about the evidence.
-  Reporting 1 there told a retry system that a substantive refutation had
-  occurred — and only when the tool was invoked on a directory.
+  Reporting 1 there would tell a retry system that a substantive refutation
+  had occurred.
 - **A batch containing an unanchored receipt is `untrusted`, exit 3.** Not
-  `valid`, and no longer the old exit-0 `pending`: ATL v2.0 §5.5 again. The
+  `valid`, and never exit-0 `pending`: ATL v2.0 §5.5 again. The
   `unanchored` summary bucket is kept separate from `untrusted` only so the
   report can say which kind it is — no trust material a caller could supply
   would change it — but both are the same status word and the same exit code,
@@ -633,9 +644,9 @@ instances and it applies ATL v2.0 §5.4.3 within each one, reports
 `consistency.log_instances`, and leaves the verdict to the receipts
 themselves.
 
-It used to exit 1 — `invalid`, *the evidence was disproved*. The reference
-log was whichever receipt the directory walk yielded first, which made the
-tool invent a log identity out of filesystem ordering. §3.3.2 says
+It does not exit 1 (`invalid`, *the evidence was disproved*). Taking the
+reference log to be whichever receipt the directory walk yields first would
+make the tool invent a log identity out of filesystem ordering. §3.3.2 says
 `genesis_super_root` "serves as the immutable identifier for the log
 instance", so that identity is a fact the receipt states about itself; and
 §5.4.3 defines what to conclude when two identifiers agree while defining no
@@ -755,6 +766,66 @@ signature is an integrity check, not an anchor of trust: it proves the
 checkpoint came from the holder of the key you pinned, not that the key is the
 operator's.
 
+#### What the report says about the method
+
+The report names the method next to the signature result. In JSON:
+
+- `verification.method` (single file; `verification: null` stays `null`) and
+  `items[].method` (batch; `null` for an item with no verification result) —
+  `receipt_spec_version` (the receipt's `spec_version`, as written; it is not
+  signed), `signature_algorithm` (`ed25519`) and `rules` (`atl-2.0.0`) — what
+  this build applied, whatever the file declared — `log_key_id` (the
+  `sha256:` fingerprint of the `--log-key` key, `null` without the flag) and
+  `verifier` (`atl-cli/<version>`);
+- `items[].proofs_valid` — the same value as `verification.proofs_valid` of a
+  single run; `null` for an item with no verification result.
+
+The human-readable single-file output adds a `Verification method:` line after
+the `Checkpoint signature:` line and, with `--log-key`, a `Log key:` line.
+
+#### Strict signature acceptance (profile A)
+
+The CLI does not compute this profile and its exit codes do not change; it is
+a predicate over the JSON output, for a consumer that wants to accept a
+receipt only when its content, proof and checkpoint signature hold under a key
+it pinned. Single file: `status` is `valid`, or `untrusted` with a
+`reason_code` in the list below; `verification.checkpoint_signature` is
+`verified`; `verification.proofs_valid` is `true`; `file_hash.match` is
+`true`; `verification.method.log_key_id` is not `null`. Batch: `items` is not
+empty; the top-level `status` is `valid`, or `untrusted` with `reason_code`
+`batch_items_untrusted`; and every item has `status` `valid`, or `untrusted`
+with a `reason_code` in the list below, `checkpoint_signature` `verified`,
+`proofs_valid` `true` and `file_hash_match` `true`. An item with status
+`error`, `no_source` or `no_receipt`, or with `checkpoint_signature` `null` or
+`not_checked`, does not pass; the presence of an item's `error` field is not a
+condition (it is filled for every status except `valid`).
+
+The listed reason codes: `receipt_unanchored`, `anchor_quorum_unmet`,
+`anchor_type_unsupported`, `tsa_root_not_trusted`, `tsa_chain_incomplete`,
+`tsa_chain_indeterminate`, `tsa_imprint_indeterminate`,
+`tsa_timestamping_eku_not_checked`, `cms_signature_indeterminate`,
+`bitcoin_block_not_checked`, `bitcoin_block_unavailable`,
+`bitcoin_providers_disagree`, `bitcoin_single_source_only`,
+`bitcoin_claimed_time_unreadable`. Any other code, including
+`receipt_check_incomplete`, does not pass.
+
+The signature check is offline; going online changes only `status` and
+`reason_code` within that list, and the profile does not depend on it. The
+profile covers the payload, the `metadata`, the inclusion proof and the
+checkpoint signature. It does not cover `entry.id`, `spec_version`, `anchors`
+or `upgrade_url`: nothing signs them. It says nothing about who the operator
+is; it says the content was signed by the holder of the key you passed.
+
+#### Compare the key_id outside the operator's API
+
+The `key_id` in the output is the fingerprint of the key you passed. Compare
+it with the fingerprint the log operator publishes **outside its API**: an
+attacker who controls the API controls both the key and the `key_id` it
+returns. For Evidentum that is the DNS TXT record
+`_atl-log-key.evidentum.io`, described on the API documentation page
+(<https://evidentum.io/api-keys/docs>). A key whose fingerprint you have not
+compared there is pinned, not authenticated.
+
 ## What "the Bitcoin anchor was checked" actually means
 
 **This tool does not observe the Bitcoin network.** It queries public
@@ -776,8 +847,8 @@ too far in the same direction.
 **A single source decides nothing.** Every provider is queried, concurrently,
 on every lookup not already served by the in-process cache, and a block
 header is usable only when **two or more separately operated providers
-report the same one**. Previously the first answer won outright, so one wrong or
-compromised endpoint could make an anchor `verified`.
+report the same one**. Letting the first answer win would let one wrong or
+compromised endpoint make an anchor `verified`.
 
 What is compared between providers: the **block hash**, the **Merkle root**
 and the **block time**. All three are header fields, so two correct providers
