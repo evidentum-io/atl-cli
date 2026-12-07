@@ -405,6 +405,18 @@ What the flag does **not** do:
   'single-anchor' (1 of 2 anchors verified; 1 unresolved)` — never a bare
   `VALID`.
 
+## Output changes in 0.13
+
+Added fields only; nothing was renamed or removed, and exit codes are
+unchanged. A consumer that rejects unknown JSON fields must accept these:
+
+- single file: `verification.method` (object, see *The log operator's key*);
+- batch: `items[].method` (object, `null` for an item with no verification
+  result) and `items[].proofs_valid` (boolean, `null` for an item with no
+  verification result);
+- human-readable single-file output: a `Verification method:` line after the
+  `Checkpoint signature:` line, and a `Log key:` line with `--log-key`.
+
 ## Output changes in 0.9
 
 The JSON gained an `assessment` object (see *Three axes*) and a per-anchor
@@ -754,6 +766,66 @@ that does not mean the receipt is invalid in any absolute sense. A valid
 signature is an integrity check, not an anchor of trust: it proves the
 checkpoint came from the holder of the key you pinned, not that the key is the
 operator's.
+
+#### What the report says about the method
+
+The report names the method next to the signature result. In JSON:
+
+- `verification.method` (single file; `verification: null` stays `null`) and
+  `items[].method` (batch; `null` for an item with no verification result) —
+  `receipt_spec_version` (the receipt's `spec_version`, as written; it is not
+  signed), `signature_algorithm` (`ed25519`) and `rules` (`atl-2.0.0`) — what
+  this build applied, whatever the file declared — `log_key_id` (the
+  `sha256:` fingerprint of the `--log-key` key, `null` without the flag) and
+  `verifier` (`atl-cli/<version>`);
+- `items[].proofs_valid` — the same value as `verification.proofs_valid` of a
+  single run; `null` for an item with no verification result.
+
+The human-readable single-file output adds a `Verification method:` line after
+the `Checkpoint signature:` line and, with `--log-key`, a `Log key:` line.
+
+#### Strict signature acceptance (profile A)
+
+The CLI does not compute this profile and its exit codes do not change; it is
+a predicate over the JSON output, for a consumer that wants to accept a
+receipt only when its content, proof and checkpoint signature hold under a key
+it pinned. Single file: `status` is `valid`, or `untrusted` with a
+`reason_code` in the list below; `verification.checkpoint_signature` is
+`verified`; `verification.proofs_valid` is `true`; `file_hash.match` is
+`true`; `verification.method.log_key_id` is not `null`. Batch: `items` is not
+empty; the top-level `status` is `valid`, or `untrusted` with `reason_code`
+`batch_items_untrusted`; and every item has `status` `valid`, or `untrusted`
+with a `reason_code` in the list below, `checkpoint_signature` `verified`,
+`proofs_valid` `true` and `file_hash_match` `true`. An item with status
+`error`, `no_source` or `no_receipt`, or with `checkpoint_signature` `null` or
+`not_checked`, does not pass; the presence of an item's `error` field is not a
+condition (it is filled for every status except `valid`).
+
+The listed reason codes: `receipt_unanchored`, `anchor_quorum_unmet`,
+`anchor_type_unsupported`, `tsa_root_not_trusted`, `tsa_chain_incomplete`,
+`tsa_chain_indeterminate`, `tsa_imprint_indeterminate`,
+`tsa_timestamping_eku_not_checked`, `cms_signature_indeterminate`,
+`bitcoin_block_not_checked`, `bitcoin_block_unavailable`,
+`bitcoin_providers_disagree`, `bitcoin_single_source_only`,
+`bitcoin_claimed_time_unreadable`. Any other code, including
+`receipt_check_incomplete`, does not pass.
+
+The signature check is offline; going online changes only `status` and
+`reason_code` within that list, and the profile does not depend on it. The
+profile covers the payload, the `metadata`, the inclusion proof and the
+checkpoint signature. It does not cover `entry.id`, `spec_version`, `anchors`
+or `upgrade_url`: nothing signs them. It says nothing about who the operator
+is; it says the content was signed by the holder of the key you passed.
+
+#### Compare the key_id outside the operator's API
+
+The `key_id` in the output is the fingerprint of the key you passed. Compare
+it with the fingerprint the log operator publishes **outside its API**: an
+attacker who controls the API controls both the key and the `key_id` it
+returns. For Evidentum that is the DNS TXT record
+`_atl-log-key.evidentum.io`, described on the API documentation page
+(<https://evidentum.io/api-keys/docs>). A key whose fingerprint you have not
+compared there is pinned, not authenticated.
 
 ## What "the Bitcoin anchor was checked" actually means
 

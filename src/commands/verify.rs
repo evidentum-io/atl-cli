@@ -525,6 +525,7 @@ mod tests {
         ] {
             let result = SingleVerificationResult {
                 signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+                method: crate::verify::method::VerificationMethod::new("2.0.0", None),
                 source_path: std::path::PathBuf::from("f.txt"),
                 receipt_path: std::path::PathBuf::from("f.txt.atl"),
                 file_hash: [0u8; 32],

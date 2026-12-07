@@ -113,6 +113,8 @@ pub struct SingleVerificationResult {
     /// renderers print, derived from `core_result` and whether `--log-key`
     /// was given.
     pub signature: CheckpointSignature,
+    /// The verification method reported next to the signature status.
+    pub method: crate::verify::method::VerificationMethod,
     /// Per-anchor verdicts, computed by this crate rather than collapsed to
     /// `atl-core`'s `is_valid: bool` — this is what makes the difference
     /// between "refuted" and "no trust root configured" visible.
@@ -696,6 +698,7 @@ pub fn verify_single(
     // implementation).
     let anchor_facts = establish_anchor_facts(&receipt, trust_store);
     let anchor_results = offline_results(&receipt, &anchor_facts);
+    let method = crate::verify::method::VerificationMethod::new(receipt.spec_version(), log_key);
 
     Ok(SingleVerificationResult {
         source_path: source_path.to_path_buf(),
@@ -705,6 +708,7 @@ pub fn verify_single(
         file_hash_valid,
         core_result,
         signature,
+        method,
         anchor_results,
         anchor_facts,
         policy,
@@ -767,6 +771,7 @@ mod tests {
     fn test_single_verification_result_is_valid_true() {
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -786,6 +791,7 @@ mod tests {
     fn test_single_verification_result_is_valid_false_hash_mismatch() {
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -804,6 +810,7 @@ mod tests {
     fn test_single_verification_result_is_valid_false_core_invalid() {
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -833,6 +840,7 @@ mod tests {
 
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -856,6 +864,7 @@ mod tests {
     fn test_verify_single_result_clone() {
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -889,6 +898,7 @@ mod tests {
 
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -928,6 +938,7 @@ mod tests {
 
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -968,6 +979,7 @@ mod tests {
 
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -1007,6 +1019,7 @@ mod tests {
 
         let result = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -1231,6 +1244,7 @@ mod tests {
 
         let result_with_super = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
@@ -1255,6 +1269,7 @@ mod tests {
         .build(atl_core::SourceTextCheck::assume_duplicate_property_names_already_rejected());
         let result_without_super = SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: std::path::PathBuf::from("test.pdf"),
             receipt_path: std::path::PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],

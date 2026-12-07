@@ -118,7 +118,7 @@ pub fn parse_log_key(value: &str) -> Result<LogKey, LogKeyError> {
 
 /// The canonical `key_id` of `key`: `sha256:` and the lowercase hex of the
 /// SHA-256 of the 32 key bytes.
-fn canonical_key_id(key: &LogKey) -> String {
+pub(crate) fn canonical_key_id(key: &LogKey) -> String {
     format!("sha256:{}", hex::encode(compute_key_id(key.as_bytes())))
 }
 

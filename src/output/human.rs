@@ -66,6 +66,9 @@ pub fn print_single_result(result: &SingleVerificationResult, use_color: bool) -
     // The one place the signature status is printed, before the early
     // return below so a source-hash mismatch still reports it.
     println!("{}", result.signature.human_line());
+    for line in result.method.human_lines() {
+        println!("{line}");
+    }
 
     // If hash doesn't match, show explanation and stop
     if !result.file_hash_valid {
@@ -1559,6 +1562,7 @@ mod tests {
     fn single_result(file_hash_valid: bool, core_valid: bool) -> SingleVerificationResult {
         SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: PathBuf::from("test.pdf"),
             receipt_path: PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],

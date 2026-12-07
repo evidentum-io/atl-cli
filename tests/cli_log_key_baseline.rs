@@ -5,7 +5,9 @@
 //! `--log-key` (an absent stdout document is `null`; empty stdout and unparsable
 //! stdout are told apart). The only difference the
 //! current build may show is the new `checkpoint_signature` field, which must
-//! read `not_checked` (`null` where the item has no verification result).
+//! read `not_checked` (`null` where the item has no verification result),
+//! plus the report-method fields `method` and (batch items) `proofs_valid`,
+//! which are `null` exactly where the item has no verification result.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -70,12 +72,22 @@ fn take_signature_fields(json: &mut Value) -> Vec<(bool, Value)> {
                 .remove(FIELD)
                 .expect("every batch item carries the field");
             taken.push((has_result, value));
+            for extra in ["method", "proofs_valid"] {
+                let added = object
+                    .remove(extra)
+                    .unwrap_or_else(|| panic!("every batch item carries `{extra}`"));
+                assert_eq!(added.is_null(), !has_result, "`{extra}` vs result");
+            }
         }
     } else if let Some(object) = json.get_mut("verification").and_then(Value::as_object_mut) {
         let value = object
             .remove(FIELD)
             .expect("verification carries the field");
         taken.push((true, value));
+        let method = object
+            .remove("method")
+            .expect("verification carries `method`");
+        assert!(method.is_object(), "`method` is an object");
     }
     taken
 }

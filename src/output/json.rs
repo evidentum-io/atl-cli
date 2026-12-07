@@ -129,6 +129,9 @@ struct VerificationJson {
     /// `"verified"` / `"failed"` / `"not_checked"`: the checkpoint signature
     /// under the key given with `--log-key` (`"not_checked"` without one).
     checkpoint_signature: &'static str,
+    /// How this report was produced: declared receipt version, applied
+    /// rules and algorithm, the `--log-key` fingerprint, and the verifier.
+    method: crate::verify::method::VerificationMethod,
 }
 
 impl VerificationJson {
@@ -136,8 +139,10 @@ impl VerificationJson {
         entry_id: String,
         verdict: crate::verify::ProofVerdict,
         signature: CheckpointSignature,
+        method: crate::verify::method::VerificationMethod,
     ) -> Self {
         Self {
+            method,
             checkpoint_signature: signature.as_json_str(),
             entry_id,
             inclusion_valid: verdict.inclusion_valid,
@@ -199,6 +204,7 @@ fn build_single_result_json(
                 result.receipt.entry().id.to_string(),
                 result.proof_verdict(),
                 result.signature,
+                result.method.clone(),
             ))
         } else {
             None
@@ -426,6 +432,11 @@ struct BatchItemJson {
     /// `"verified"` / `"failed"` / `"not_checked"`; `null` for an item that
     /// has no verification result (`no_receipt`, `no_source`, `error`).
     checkpoint_signature: Option<&'static str>,
+    /// `ProofVerdict::proofs_valid()` of the item; `null` for an item that
+    /// has no verification result.
+    proofs_valid: Option<bool>,
+    /// The verification method; `null` for an item with no result.
+    method: Option<crate::verify::method::VerificationMethod>,
     #[serde(skip_serializing_if = "Option::is_none")]
     super_root: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -451,6 +462,8 @@ fn batch_item_json(result: &SingleVerificationResult) -> BatchItemJson {
         reason_code: verdict.reason_code.map(ReasonCode::as_str),
         file_hash_match: Some(result.file_hash_valid),
         checkpoint_signature: Some(result.signature.as_json_str()),
+        proofs_valid: Some(result.proof_verdict().proofs_valid()),
+        method: Some(result.method.clone()),
         super_root,
         data_tree_index,
         // `error` is for outcomes that did not reach acceptance. Only
@@ -550,6 +563,8 @@ pub fn print_batch_result(
                 reason_code: Some(ReasonCode::BatchItemsErrored.as_str()),
                 file_hash_match: None,
                 checkpoint_signature: None,
+                proofs_valid: None,
+                method: None,
                 super_root: None,
                 data_tree_index: None,
                 error: Some(error.to_string()),
@@ -568,6 +583,8 @@ pub fn print_batch_result(
                 reason_code: Some(ReasonCode::BatchItemsUnmatched.as_str()),
                 file_hash_match: None,
                 checkpoint_signature: None,
+                proofs_valid: None,
+                method: None,
                 super_root: None,
                 data_tree_index: None,
                 error: None,
@@ -580,6 +597,8 @@ pub fn print_batch_result(
                 reason_code: Some(ReasonCode::BatchItemsUnmatched.as_str()),
                 file_hash_match: None,
                 checkpoint_signature: None,
+                proofs_valid: None,
+                method: None,
                 super_root: None,
                 data_tree_index: None,
                 error: None,
@@ -1405,6 +1424,7 @@ mod tests {
     fn single_result(file_hash_valid: bool, core_valid: bool) -> SingleVerificationResult {
         SingleVerificationResult {
             signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
+            method: crate::verify::method::VerificationMethod::new("2.0.0", None),
             source_path: PathBuf::from("test.pdf"),
             receipt_path: PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],
