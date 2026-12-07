@@ -1,5 +1,10 @@
 //! Tampering with a receipt is refuted end to end: altered metadata, altered
 //! proof, and a self-consistent forgery signed by another key.
+//!
+//! The `should_report_*` and `should_keep_*` tests check only the verdict
+//! fields that existed before the method report; the `should_*_profile_*`
+//! tests check acceptance profile A, which depends on the added fields. Both
+//! groups share the scenario builders below.
 
 mod common;
 
@@ -26,29 +31,19 @@ fn run_with_key(
     )
 }
 
-#[test]
-fn should_report_metadata_hash_mismatch_when_metadata_altered() {
+type Scenario = (Fixture, std::path::PathBuf, ed25519_dalek::SigningKey);
+
+fn altered_metadata() -> Scenario {
     let key = signing_key(7);
     let receipt = resigned(&doc_receipt(), &key, |j| {
         j["entry"]["metadata"] = json!({"owner": "mallory"});
     });
     let fx = Fixture::new();
     let path = fx.put(DOC, &receipt);
-
-    let (code, with_key) = run_with_key(&fx, DOC, &path, &key);
-    assert_eq!(code, 1);
-    assert_eq!(with_key["status"], "invalid");
-    assert_eq!(with_key["reason_code"], "metadata_hash_mismatch");
-    assert!(!profile_a_single(&with_key));
-
-    let (code, plain) = verify_single(&fx.source(DOC), &path, &[]);
-    assert_eq!(code, 1);
-    assert_eq!(plain["status"], "invalid");
-    assert_eq!(plain["reason_code"], "metadata_hash_mismatch");
+    (fx, path, key)
 }
 
-#[test]
-fn should_report_inclusion_invalid_when_metadata_and_hash_altered_together() {
+fn altered_metadata_and_hash() -> Scenario {
     let key = signing_key(7);
     let metadata = json!({"owner": "mallory"});
     let hash = canonicalize_and_hash(&metadata).unwrap();
@@ -58,16 +53,12 @@ fn should_report_inclusion_invalid_when_metadata_and_hash_altered_together() {
     });
     let fx = Fixture::new();
     let path = fx.put(DOC, &receipt);
-
-    let (code, out) = run_with_key(&fx, DOC, &path, &key);
-    assert_eq!(code, 1);
-    assert_eq!(out["status"], "invalid");
-    assert_eq!(out["reason_code"], "inclusion_proof_invalid");
-    assert!(!profile_a_single(&out));
+    (fx, path, key)
 }
 
-#[test]
-fn should_report_signature_invalid_for_self_consistent_forgery() {
+const FORGED_NAME: &str = "modified-document.pdf";
+
+fn self_consistent_forgery() -> Scenario {
     let genuine = signing_key(7);
     let attacker = signing_key(9);
     let forged_source = test_data("files/modified-document.pdf");
@@ -90,32 +81,16 @@ fn should_report_signature_invalid_for_self_consistent_forgery() {
     forged["proof"]["checkpoint"]["key_id"] = key_id_of(&genuine).into();
 
     let fx = Fixture::new();
-    let name = "modified-document.pdf";
-    let path = fx.put_from(&forged_source, name, &forged);
-
-    let (code, out) = run_with_key(&fx, name, &path, &genuine);
-    assert_eq!(code, 1);
-    assert_eq!(out["status"], "invalid");
-    assert_eq!(out["reason_code"], "checkpoint_signature_invalid");
-    assert_eq!(out["verification"]["checkpoint_signature"], "failed");
-    assert!(!profile_a_single(&out));
+    let path = fx.put_from(&forged_source, FORGED_NAME, &forged);
+    (fx, path, genuine)
 }
 
-#[test]
-fn should_not_pass_profile_without_log_key() {
+fn genuine() -> Scenario {
     let key = signing_key(7);
     let receipt = resigned(&doc_receipt(), &key, |_| {});
     let fx = Fixture::new();
     let path = fx.put(DOC, &receipt);
-
-    let (_, out) = verify_single(&fx.source(DOC), &path, &[]);
-    assert_eq!(out["verification"]["checkpoint_signature"], "not_checked");
-    assert!(out["verification"]["method"]["log_key_id"].is_null());
-    assert!(!profile_a_single(&out));
-
-    let (_, keyed) = run_with_key(&fx, DOC, &path, &key);
-    assert_eq!(keyed["verification"]["checkpoint_signature"], "verified");
-    assert!(profile_a_single(&keyed));
+    (fx, path, key)
 }
 
 /// A two-leaf receipt whose inclusion path is a single sibling hash.
@@ -135,72 +110,171 @@ fn two_leaf_receipt(key: &ed25519_dalek::SigningKey) -> Value {
     })
 }
 
-#[test]
-fn should_report_inclusion_invalid_when_path_element_altered() {
+/// The unaltered two-leaf receipt and the same receipt with one path element altered.
+fn two_leaf_good_and_bad() -> (Scenario, Value) {
     let key = signing_key(7);
     let fx = Fixture::new();
-
-    // The control: the unaltered two-leaf receipt is accepted by the proof.
     let good = two_leaf_receipt(&key);
     let path = fx.put(DOC, &good);
-    let (_, ok) = run_with_key(&fx, DOC, &path, &key);
-    assert_eq!(ok["verification"]["proofs_valid"], true, "{ok}");
-    assert_eq!(ok["verification"]["checkpoint_signature"], "verified");
-
-    // One path element altered, signature re-made over the same root.
     let mut bad = good;
     bad["proof"]["inclusion_path"] = json!([sha_text(&[0xee; 32])]);
-    std::fs::write(&path, serde_json::to_string_pretty(&bad).unwrap()).unwrap();
-    let (code, out) = run_with_key(&fx, DOC, &path, &key);
-    assert_eq!(code, 1);
-    assert_eq!(out["status"], "invalid");
-    assert_eq!(out["reason_code"], "inclusion_proof_invalid");
-    assert!(!profile_a_single(&out));
+    ((fx, path, key), bad)
+}
+
+const LITE_NAME: &str = "testfile.txt";
+
+fn lite(alter: impl FnOnce(&mut Value)) -> Scenario {
+    let key = signing_key(7);
+    let receipt = resigned(&real_data("receipt-lite.atl"), &key, alter);
+    let fx = Fixture::new();
+    let path = fx.put_from(&real_data(LITE_NAME), LITE_NAME, &receipt);
+    (fx, path, key)
+}
+
+fn lite_single(sc: &Scenario) -> (i32, Value) {
+    let (fx, path, key) = sc;
+    verify_single(
+        &fx.source(LITE_NAME),
+        path,
+        &["--offline", "--log-key", &flag_value(key)],
+    )
+}
+
+fn single(sc: &Scenario, name: &str) -> (i32, Value) {
+    let (fx, path, key) = sc;
+    run_with_key(fx, name, path, key)
 }
 
 #[test]
-fn should_accept_receipt_lite_under_profile_in_single_and_batch() {
-    let key = signing_key(7);
-    let receipt = resigned(&real_data("receipt-lite.atl"), &key, |_| {});
-    let fx = Fixture::new();
-    let path = fx.put_from(&real_data("testfile.txt"), "testfile.txt", &receipt);
-    let flag = flag_value(&key);
+fn should_report_metadata_hash_mismatch_when_metadata_altered() {
+    let sc = altered_metadata();
+    let (code, with_key) = single(&sc, DOC);
+    assert_eq!(code, 1);
+    assert_eq!(with_key["status"], "invalid");
+    assert_eq!(with_key["reason_code"], "metadata_hash_mismatch");
 
-    let (code, single) = verify_single(
-        &fx.source("testfile.txt"),
-        &path,
-        &["--offline", "--log-key", &flag],
-    );
+    let (code, plain) = verify_single(&sc.0.source(DOC), &sc.1, &[]);
+    assert_eq!(code, 1);
+    assert_eq!(plain["status"], "invalid");
+    assert_eq!(plain["reason_code"], "metadata_hash_mismatch");
+}
+
+#[test]
+fn should_report_inclusion_invalid_when_metadata_and_hash_altered_together() {
+    let (code, out) = single(&altered_metadata_and_hash(), DOC);
+    assert_eq!(code, 1);
+    assert_eq!(out["status"], "invalid");
+    assert_eq!(out["reason_code"], "inclusion_proof_invalid");
+}
+
+#[test]
+fn should_report_signature_invalid_for_self_consistent_forgery() {
+    let (code, out) = single(&self_consistent_forgery(), FORGED_NAME);
+    assert_eq!(code, 1);
+    assert_eq!(out["status"], "invalid");
+    assert_eq!(out["reason_code"], "checkpoint_signature_invalid");
+    assert_eq!(out["verification"]["checkpoint_signature"], "failed");
+}
+
+#[test]
+fn should_keep_signature_not_checked_without_log_key() {
+    let sc = genuine();
+    let (_, out) = verify_single(&sc.0.source(DOC), &sc.1, &[]);
+    assert_eq!(out["verification"]["checkpoint_signature"], "not_checked");
+
+    let (_, keyed) = single(&sc, DOC);
+    assert_eq!(keyed["verification"]["checkpoint_signature"], "verified");
+}
+
+#[test]
+fn should_report_inclusion_invalid_when_path_element_altered() {
+    let (sc, bad) = two_leaf_good_and_bad();
+
+    // The control: the unaltered two-leaf receipt is accepted by the proof.
+    let (_, ok) = single(&sc, DOC);
+    assert_eq!(ok["verification"]["proofs_valid"], true, "{ok}");
+    assert_eq!(ok["verification"]["checkpoint_signature"], "verified");
+
+    std::fs::write(&sc.1, serde_json::to_string_pretty(&bad).unwrap()).unwrap();
+    let (code, out) = single(&sc, DOC);
+    assert_eq!(code, 1);
+    assert_eq!(out["status"], "invalid");
+    assert_eq!(out["reason_code"], "inclusion_proof_invalid");
+}
+
+#[test]
+fn should_keep_receipt_lite_verdicts_in_single_and_batch() {
+    let sc = lite(|_| {});
+    let (code, single) = lite_single(&sc);
     assert_eq!(code, 3);
     assert_eq!(single["status"], "untrusted");
     assert_eq!(single["reason_code"], "receipt_unanchored");
-    assert!(profile_a_single(&single), "{single}");
 
-    let dir = fx.path_str();
-    let (_, batch) = verify_batch(&dir, &dir, &["--offline", "--log-key", &flag]);
+    let dir = sc.0.path_str();
+    let (_, batch) = verify_batch(&dir, &dir, &["--offline", "--log-key", &flag_value(&sc.2)]);
     assert_eq!(batch["status"], "untrusted");
     assert_eq!(batch["reason_code"], "batch_items_untrusted");
     assert_eq!(batch["items"][0]["status"], "untrusted");
     assert_eq!(batch["items"][0]["reason_code"], "receipt_unanchored");
-    assert!(profile_a_batch(&batch), "{batch}");
 }
 
 #[test]
 fn should_report_metadata_hash_mismatch_on_receipt_lite_with_altered_metadata() {
-    let key = signing_key(7);
-    let receipt = resigned(&real_data("receipt-lite.atl"), &key, |j| {
-        j["entry"]["metadata"]["customer_id"] = 2.into();
-    });
-    let fx = Fixture::new();
-    let path = fx.put_from(&real_data("testfile.txt"), "testfile.txt", &receipt);
-
-    let (code, out) = verify_single(
-        &fx.source("testfile.txt"),
-        &path,
-        &["--offline", "--log-key", &flag_value(&key)],
-    );
+    let sc = lite(|j| j["entry"]["metadata"]["customer_id"] = 2.into());
+    let (code, out) = lite_single(&sc);
     assert_eq!(code, 1);
     assert_eq!(out["status"], "invalid");
     assert_eq!(out["reason_code"], "metadata_hash_mismatch");
-    assert!(!profile_a_single(&out));
+}
+
+#[test]
+fn should_fail_profile_when_metadata_altered() {
+    assert!(!profile_a(&single(&altered_metadata(), DOC).1));
+}
+
+#[test]
+fn should_fail_profile_when_metadata_and_hash_altered_together() {
+    assert!(!profile_a(&single(&altered_metadata_and_hash(), DOC).1));
+}
+
+#[test]
+fn should_fail_profile_for_self_consistent_forgery() {
+    assert!(!profile_a(
+        &single(&self_consistent_forgery(), FORGED_NAME).1
+    ));
+}
+
+#[test]
+fn should_fail_profile_without_log_key_and_pass_with_it() {
+    let sc = genuine();
+    let (_, out) = verify_single(&sc.0.source(DOC), &sc.1, &[]);
+    assert!(out["verification"]["method"]["log_key_id"].is_null());
+    assert!(!profile_a(&out));
+
+    assert!(profile_a(&single(&sc, DOC).1));
+}
+
+#[test]
+fn should_fail_profile_when_path_element_altered() {
+    let (sc, bad) = two_leaf_good_and_bad();
+    assert!(profile_a(&single(&sc, DOC).1));
+    std::fs::write(&sc.1, serde_json::to_string_pretty(&bad).unwrap()).unwrap();
+    assert!(!profile_a(&single(&sc, DOC).1));
+}
+
+#[test]
+fn should_accept_receipt_lite_under_profile_in_single_and_batch() {
+    let sc = lite(|_| {});
+    let (_, single) = lite_single(&sc);
+    assert!(profile_a(&single), "{single}");
+
+    let dir = sc.0.path_str();
+    let (_, batch) = verify_batch(&dir, &dir, &["--offline", "--log-key", &flag_value(&sc.2)]);
+    assert!(profile_a(&batch), "{batch}");
+}
+
+#[test]
+fn should_fail_profile_on_receipt_lite_with_altered_metadata() {
+    let sc = lite(|j| j["entry"]["metadata"]["customer_id"] = 2.into());
+    assert!(!profile_a(&lite_single(&sc).1));
 }

@@ -178,31 +178,32 @@ fn untrusted_in_list(status: &Value, reason: &Value) -> bool {
             .is_some_and(|r| LISTED_UNTRUSTED.contains(&r))
 }
 
-/// Acceptance profile A, single mode: the one place the predicate lives.
-pub fn profile_a_single(json: &Value) -> bool {
-    let status_ok =
-        json["status"] == "valid" || untrusted_in_list(&json["status"], &json["reason_code"]);
+/// Acceptance profile A (the single predicate of the acceptance rule): a batch report
+/// (one with an `items` field) is judged item by item, anything else as a single report.
+pub fn profile_a(json: &Value) -> bool {
+    if json.get("items").is_some() {
+        let Some(items) = json["items"].as_array() else {
+            return false;
+        };
+        let top_ok = json["status"] == "valid"
+            || (json["status"] == "untrusted" && json["reason_code"] == "batch_items_untrusted");
+        return top_ok
+            && !items.is_empty()
+            && items.iter().all(|i| {
+                status_accepted(&i["status"], &i["reason_code"])
+                    && i["checkpoint_signature"] == "verified"
+                    && i["proofs_valid"] == true
+                    && i["file_hash_match"] == true
+            });
+    }
     let v = &json["verification"];
-    status_ok
+    status_accepted(&json["status"], &json["reason_code"])
         && v["checkpoint_signature"] == "verified"
         && v["proofs_valid"] == true
         && json["file_hash"]["match"] == true
         && v["method"]["log_key_id"].is_string()
 }
 
-/// Acceptance profile A, batch mode.
-pub fn profile_a_batch(json: &Value) -> bool {
-    let Some(items) = json["items"].as_array() else {
-        return false;
-    };
-    let top_ok = json["status"] == "valid"
-        || (json["status"] == "untrusted" && json["reason_code"] == "batch_items_untrusted");
-    top_ok
-        && !items.is_empty()
-        && items.iter().all(|i| {
-            (i["status"] == "valid" || untrusted_in_list(&i["status"], &i["reason_code"]))
-                && i["checkpoint_signature"] == "verified"
-                && i["proofs_valid"] == true
-                && i["file_hash_match"] == true
-        })
+fn status_accepted(status: &Value, reason: &Value) -> bool {
+    *status == "valid" || untrusted_in_list(status, reason)
 }

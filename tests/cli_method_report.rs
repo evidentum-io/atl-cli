@@ -167,7 +167,7 @@ fn should_apply_profile_to_batches() {
     let fx = signed_fixture(&key);
     let dir = fx.path_str();
     let (_, ok) = verify_batch(&dir, &dir, &["--log-key", &flag]);
-    assert!(profile_a_batch(&ok), "{ok}");
+    assert!(profile_a(&ok), "{ok}");
 
     // Mixed: one item with altered metadata.
     let bad = resigned(&test_data("receipts/valid/contract.pdf.atl"), &key, |j| {
@@ -178,24 +178,24 @@ fn should_apply_profile_to_batches() {
     let dir = mixed.path_str();
     let (code, out) = verify_batch(&dir, &dir, &["--log-key", &flag]);
     assert_eq!(code, 1);
-    assert!(!profile_a_batch(&out));
+    assert!(!profile_a(&out));
 
     // An item without a receipt.
     let orphan = signed_fixture(&key);
     std::fs::write(orphan.dir.path().join("orphan.txt"), b"x").unwrap();
     let dir = orphan.path_str();
     let (_, out) = verify_batch(&dir, &dir, &["--log-key", &flag]);
-    assert!(!profile_a_batch(&out));
+    assert!(!profile_a(&out));
 
     // An empty directory.
     let empty = Fixture::new();
     let dir = empty.path_str();
     let (_, out) = verify_batch(&dir, &dir, &["--log-key", &flag]);
-    assert!(!profile_a_batch(&out));
+    assert!(!profile_a(&out));
 
     // Without a key nothing passes.
     let fx = signed_fixture(&key);
     let dir = fx.path_str();
     let (_, out) = verify_batch(&dir, &dir, &[]);
-    assert!(!profile_a_batch(&out));
+    assert!(!profile_a(&out));
 }
