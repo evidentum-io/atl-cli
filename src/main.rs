@@ -49,7 +49,7 @@ fn run() -> ExitCode {
     let args = match cli::parse() {
         Ok(args) => args,
         Err(e) => {
-            eprintln!("Error: {e}");
+            eprint!("{e}");
             return ExitCode::Error;
         }
     };
@@ -59,7 +59,7 @@ fn run() -> ExitCode {
         Ok(()) => ExitCode::Valid,
         Err(e) => {
             if !args.quiet {
-                eprintln!("{e}");
+                eprintln!("{}", e.terminal_text());
             }
             e.exit_code()
         }

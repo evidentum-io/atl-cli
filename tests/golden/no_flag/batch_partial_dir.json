@@ -1,0 +1,107 @@
+{
+  "args": [
+    "verify",
+    "batch/partial/files",
+    "batch/partial/receipts"
+  ],
+  "code": 1,
+  "json": {
+    "status": "invalid",
+    "reason_code": "batch_items_invalid",
+    "mode": "offline",
+    "policy_profile": "all-anchors",
+    "source_dir": "<test_data>/batch/partial/files",
+    "receipt_dir": "<test_data>/batch/partial/receipts",
+    "summary": {
+      "total": 4,
+      "valid": 0,
+      "unanchored": 1,
+      "untrusted": 0,
+      "invalid": 1,
+      "errors": 0,
+      "unmatched": 2
+    },
+    "consistency": null,
+    "items": [
+      {
+        "file": "good.pdf",
+        "receipt": "good.pdf.atl",
+        "status": "untrusted",
+        "assessment": {
+          "evidence": {
+            "established": false,
+            "verified_anchors": 0,
+            "refuted_anchors": 0,
+            "total_anchors": 0
+          },
+          "policy": {
+            "profile": "all-anchors",
+            "requirement": "every anchor the receipt presents must be verified (default)",
+            "satisfied": false,
+            "max_trust_profile": false
+          },
+          "coverage": {
+            "complete": true,
+            "accepted_with_gaps": false,
+            "unresolved": [],
+            "refuted": []
+          }
+        },
+        "reason_code": "receipt_unanchored",
+        "file_hash_match": true,
+        "super_root": "sha256:c6c0ff19e6ffcadd25d4de757ab21947dd27dce977d6076bc54a5396a4185cc9",
+        "data_tree_index": 0,
+        "error": "No anchor was verified, so ATL v2.0 5.5's floor is unmet. See anchor_status.presented for whether any were offered at all"
+      },
+      {
+        "file": "modified.pdf",
+        "receipt": "modified.pdf.atl",
+        "status": "invalid",
+        "assessment": {
+          "evidence": {
+            "established": false,
+            "verified_anchors": 0,
+            "refuted_anchors": 0,
+            "total_anchors": 0,
+            "refuted_by": "file_hash_mismatch"
+          },
+          "policy": {
+            "profile": "all-anchors",
+            "requirement": "every anchor the receipt presents must be verified (default)",
+            "satisfied": false,
+            "max_trust_profile": false
+          },
+          "coverage": {
+            "complete": false,
+            "accepted_with_gaps": false,
+            "unresolved": [],
+            "refuted": []
+          }
+        },
+        "reason_code": "file_hash_mismatch",
+        "file_hash_match": false,
+        "super_root": "sha256:dad53fbafc99eb981c3ba46b37f7333dbfa5e67cfab5965ad142511eac96acf6",
+        "data_tree_index": 1,
+        "error": "File hash does not match receipt"
+      },
+      {
+        "file": "orphan.pdf",
+        "receipt": null,
+        "status": "no_receipt",
+        "reason_code": "batch_items_unmatched"
+      },
+      {
+        "file": "missing-file.atl",
+        "receipt": null,
+        "status": "no_source",
+        "reason_code": "batch_items_unmatched"
+      }
+    ],
+    "errors": [
+      {
+        "type": "batch_items_invalid",
+        "message": "One or more items failed verification"
+      }
+    ]
+  }
+}

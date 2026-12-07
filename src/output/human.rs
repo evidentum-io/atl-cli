@@ -8,6 +8,8 @@
 //! are verified identically either way, so a separate "online" renderer
 //! would only be a second place for the status to be decided.
 
+use std::borrow::Cow;
+
 use colored::Colorize;
 
 use crate::error::CliResult;
@@ -17,6 +19,7 @@ use crate::verify::anchor::{
 };
 use crate::verify::batch::{BatchItemResult, BatchVerificationResult};
 use crate::verify::consistency::{ConsistencyResult, CrossCheck};
+use crate::verify::display_name::{file_display_name, report_path, report_safe};
 use crate::verify::policy::TrustAssessment;
 use crate::verify::single::SingleVerificationResult;
 use crate::verify::verdict::{ReasonCode, ReceiptVerdict, Status};
@@ -37,8 +40,8 @@ pub fn print_single_result(result: &SingleVerificationResult, use_color: bool) -
     println!();
 
     // File info
-    println!("File: {}", result.source_path.display());
-    println!("Receipt: {}", result.receipt_path.display());
+    println!("File: {}", report_path(&result.source_path));
+    println!("Receipt: {}", report_path(&result.receipt_path));
 
     let verdict = result.verdict();
     let assessment = result.assessment();
@@ -48,7 +51,10 @@ pub fn print_single_result(result: &SingleVerificationResult, use_color: bool) -
     // File hash comparison
     println!("File Hash:");
     println!("  Computed: {}", format_hash(&result.file_hash));
-    println!("  Expected: {}", result.receipt.entry().payload_hash);
+    println!(
+        "  Expected: {}",
+        report_safe(&result.receipt.entry().payload_hash)
+    );
     print!("  Match: ");
     if result.file_hash_valid {
         print_status("YES", true, use_color);
@@ -56,6 +62,10 @@ pub fn print_single_result(result: &SingleVerificationResult, use_color: bool) -
         print_status("NO", false, use_color);
     }
     println!();
+
+    // The one place the signature status is printed, before the early
+    // return below so a source-hash mismatch still reports it.
+    println!("{}", result.signature.human_line());
 
     // If hash doesn't match, show explanation and stop
     if !result.file_hash_valid {
@@ -120,7 +130,7 @@ pub fn print_single_result(result: &SingleVerificationResult, use_color: bool) -
     // no rewording changes that; what matters is that nothing load-bearing
     // hangs off it. The verdict, the reason code and the headline above are
     // all computed from the verified count instead.
-    if result.presents_no_anchors() {
+    if verdict.status == Status::Untrusted && result.presents_no_anchors() {
         println!(
             "Note: Receipt-Lite as it reached this tool. It proves internal consistency only,"
         );
@@ -175,7 +185,7 @@ fn print_refuted_anchor_notice(result: &SingleVerificationResult) {
             code.as_str()
         );
         if let Some(detail) = &anchor.error {
-            println!("    Detail: {detail}");
+            println!("    Detail: {}", report_safe(detail));
         }
     }
 }
@@ -593,7 +603,7 @@ fn block_sources_lines(sources: &[BlockSourceReport]) -> Vec<String> {
         return vec!["        Reported by:       (no block-explorer API answered)".to_string()];
     }
 
-    let names: Vec<&str> = sources.iter().map(|s| s.source.as_str()).collect();
+    let names: Vec<Cow<'_, str>> = sources.iter().map(|s| report_safe(&s.source)).collect();
     let mut lines = vec![format!(
         "        Reported by:       {} ({} source{})",
         names.join(", "),
@@ -614,9 +624,9 @@ fn block_sources_lines(sources: &[BlockSourceReport]) -> Vec<String> {
         for s in sources {
             lines.push(format!(
                 "          - {}: merkle_root {} in block {} at {}",
-                s.source,
-                s.merkle_root,
-                s.block_hash,
+                report_safe(&s.source),
+                report_safe(&s.merkle_root),
+                report_safe(&s.block_hash),
                 format_timestamp_secs(s.block_timestamp_secs)
             ));
         }
@@ -684,6 +694,9 @@ fn receipt_claim_lines(
     receipt_block_time: &str,
     claimed_time_check: ClaimedTimeCheck,
 ) -> Vec<String> {
+    // The receipt's own text: it may hold anything, so it is escaped before
+    // it can share a line with the verifier's wording.
+    let receipt_block_time = report_safe(receipt_block_time);
     // The claim holds if the proof attests to that block at all -- see
     // `atl_core::ots::attestation_for_claimed_height` for why "any", not
     // "the earliest". With nothing decoded there is nothing to compare, and
@@ -745,7 +758,7 @@ fn print_anchor_section(anchors: &[AnchorVerificationResult], use_color: bool) {
         print_anchor_status(anchor, use_color);
 
         if let Some(error) = &anchor.error {
-            println!("      Detail: {error}");
+            println!("      Detail: {}", report_safe(error));
         }
 
         print_anchor_details(anchor, use_color);
@@ -812,7 +825,7 @@ fn print_anchor_details(anchor: &AnchorVerificationResult, use_color: bool) {
             // problem where none remains.
             if !matches!(path_status, atl_core::PathStatus::Complete) {
                 if let Some(detail) = chain_diagnostic {
-                    println!("      Chain: {detail}");
+                    println!("      Chain: {}", report_safe(detail));
                 }
             }
             match terminal_anchor {
@@ -870,14 +883,14 @@ fn print_anchor_details(anchor: &AnchorVerificationResult, use_color: bool) {
         } => {
             println!();
             println!("      Verification Chain:");
-            println!("        Target Hash:       {target_hash}");
+            println!("        Target Hash:       {}", report_safe(target_hash));
             // Absent for an anchor rejected before its proof decoded, or one
             // whose proof attests to no block the receipt named. Saying so
             // beats printing a `None` or an invented zero.
             match (operation_count, computed_root) {
                 (Some(count), Some(root)) => {
                     println!("              ↓ OTS proof ({count} operations)");
-                    println!("        Computed Root:     {root}");
+                    println!("        Computed Root:     {}", report_safe(root));
                 }
                 _ => println!("              ↓ OTS proof (no attestation selected)"),
             }
@@ -889,7 +902,7 @@ fn print_anchor_details(anchor: &AnchorVerificationResult, use_color: bool) {
                     } else {
                         println!("              ✓ (verified)");
                     }
-                    println!("        Block Merkle Root: {block_root}");
+                    println!("        Block Merkle Root: {}", report_safe(block_root));
                 }
                 (Some(block_root), Some(false)) => {
                     if use_color {
@@ -897,7 +910,7 @@ fn print_anchor_details(anchor: &AnchorVerificationResult, use_color: bool) {
                     } else {
                         println!("              ✗ (mismatch)");
                     }
-                    println!("        Block Merkle Root: {block_root}");
+                    println!("        Block Merkle Root: {}", report_safe(block_root));
                 }
                 _ => {
                     if use_color {
@@ -995,9 +1008,7 @@ pub fn print_batch_result(result: &BatchVerificationResult, use_color: bool) -> 
                         BatchItemResult::Valid(r)
                         | BatchItemResult::Unanchored(r)
                         | BatchItemResult::Untrusted(r)
-                            if r.source_path
-                                .file_name()
-                                .is_some_and(|f| f == name.as_str()) =>
+                            if file_display_name(&r.source_path) == *name =>
                         {
                             r.receipt.super_proof()
                         }
@@ -1083,9 +1094,15 @@ fn print_consistency(
         return;
     }
     if consistency.is_valid() {
+        // Every log instance here was compared when the compared count
+        // equals the instance count; otherwise some instance is held by a
+        // single receipt, and the wording must say who was and was not
+        // compared rather than credit all of them.
+        let all_compared =
+            consistency.compared_log_instance_count() == consistency.log_instance_count;
         let headline = if consistency.single_log_instance() {
             format!("VERIFIED ({} receipts)", consistency.receipt_count)
-        } else {
+        } else if all_compared {
             // Said plainly rather than treated as a fault. A directory
             // holding receipts from several log instances used to be reported
             // FAILED and exit 1 -- refuted evidence -- when nothing about any
@@ -1094,6 +1111,14 @@ fn print_consistency(
             format!(
                 "VERIFIED ({} receipts across {} log instances)",
                 consistency.receipt_count, consistency.log_instance_count
+            )
+        } else {
+            format!(
+                "VERIFIED ({} of {} receipts compared, in {} of {} log instances)",
+                consistency.compared_receipt_count(),
+                consistency.receipt_count,
+                consistency.compared_log_instance_count(),
+                consistency.log_instance_count
             )
         };
         print_status(&headline, true, use_color);
@@ -1119,11 +1144,22 @@ fn print_consistency(
                 true,
                 use_color,
             );
-        } else {
+        } else if all_compared {
             print_checkmark(
                 &format!(
                     "{} distinct log instances; each checked on its own",
                     consistency.log_instance_count
+                ),
+                true,
+                use_color,
+            );
+        } else {
+            print_checkmark(
+                &format!(
+                    "{} distinct log instances; {} checked on their own, the rest hold a \
+                     single receipt and were not compared",
+                    consistency.log_instance_count,
+                    consistency.compared_log_instance_count()
                 ),
                 true,
                 use_color,
@@ -1147,11 +1183,21 @@ fn print_consistency(
 
         // Summary
         println!();
+        // Worded by who actually took part. A receipt left out of the
+        // comparison (refuted on its own, or a Receipt-Lite) is not among
+        // `receipt_count`, so "all provided receipts" would claim more than
+        // was compared.
         let summary = if consistency.single_log_instance() {
-            "All provided receipts belong to the same log instance, and the log history \
-             between them was not modified"
+            format!(
+                "All {} compared receipts belong to the same log instance, and the log \
+                 history between them was not modified (receipts left out of the comparison \
+                 are not covered)",
+                consistency.receipt_count
+            )
         } else {
-            "Within each log instance, the log history between its receipts was not modified"
+            "Within each compared log instance, the log history between its compared receipts \
+             was not modified (receipts left out of the comparison are not covered)"
+                .to_string()
         };
         if use_color {
             println!("    {} {summary}", "→".green());
@@ -1236,11 +1282,7 @@ fn print_batch_item(index: usize, item: &BatchItemResult, use_color: bool) {
         | BatchItemResult::Invalid(result) => {
             println!(
                 "[{index}] {}",
-                result
-                    .source_path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
+                report_safe(&file_display_name(&result.source_path))
             );
             let verdict = result.verdict();
             let assessment = result.assessment();
@@ -1282,19 +1324,13 @@ fn print_batch_item(index: usize, item: &BatchItemResult, use_color: bool) {
             }
         }
         BatchItemResult::Error { source, error, .. } => {
-            println!(
-                "[{index}] {}",
-                source.file_name().unwrap_or_default().to_string_lossy()
-            );
+            println!("[{index}] {}", report_safe(&file_display_name(source)));
             print!("    Status: ");
             print_status("ERROR", false, use_color);
-            println!("    Error: {error}");
+            println!("    Error: {}", error.terminal_text());
         }
         BatchItemResult::NoReceipt(path) => {
-            println!(
-                "[{index}] {}",
-                path.file_name().unwrap_or_default().to_string_lossy()
-            );
+            println!("[{index}] {}", report_safe(&file_display_name(path)));
             print!("    Status: ");
             if use_color {
                 println!("{}", "NO RECEIPT".yellow());
@@ -1303,10 +1339,7 @@ fn print_batch_item(index: usize, item: &BatchItemResult, use_color: bool) {
             }
         }
         BatchItemResult::NoSource(path) => {
-            println!(
-                "[{index}] {}",
-                path.file_name().unwrap_or_default().to_string_lossy()
-            );
+            println!("[{index}] {}", report_safe(&file_display_name(path)));
             print!("    Status: ");
             if use_color {
                 println!("{}", "NO SOURCE FILE".yellow());
@@ -1345,8 +1378,8 @@ fn print_proof_section(receipt_infos: &[ReceiptProofInfo], _use_color: bool) {
         println!(
             "    [{}] {}    registered at super_root {}",
             idx + 1,
-            info.filename,
-            info.super_root
+            report_safe(&info.filename),
+            report_safe(&info.super_root)
         );
     }
 }
@@ -1460,11 +1493,11 @@ fn format_hash(hash: &[u8; 32]) -> String {
     format!("sha256:{}", hex::encode(hash))
 }
 
-fn format_anchor_type(anchor_type: &str) -> &str {
+fn format_anchor_type(anchor_type: &str) -> Cow<'_, str> {
     match anchor_type {
-        "rfc3161" => "RFC 3161 (TSA)",
-        "bitcoin_ots" => "Bitcoin OTS",
-        _ => anchor_type,
+        "rfc3161" => Cow::Borrowed("RFC 3161 (TSA)"),
+        "bitcoin_ots" => Cow::Borrowed("Bitcoin OTS"),
+        other => report_safe(other),
     }
 }
 
@@ -1525,6 +1558,7 @@ mod tests {
 
     fn single_result(file_hash_valid: bool, core_valid: bool) -> SingleVerificationResult {
         SingleVerificationResult {
+            signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
             source_path: PathBuf::from("test.pdf"),
             receipt_path: PathBuf::from("test.pdf.atl"),
             file_hash: [0xab; 32],

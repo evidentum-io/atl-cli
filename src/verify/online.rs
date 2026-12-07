@@ -494,6 +494,7 @@ mod tests {
 
     fn create_test_single_result(valid: bool) -> SingleVerificationResult {
         SingleVerificationResult {
+            signature: crate::verify::log_key::CheckpointSignature::NotCheckedNoKey,
             source_path: PathBuf::from("test.txt"),
             receipt_path: PathBuf::from("test.atl"),
             file_hash: [0x12; 32],

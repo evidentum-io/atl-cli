@@ -149,10 +149,10 @@ pub struct VerifyArgs {
     #[arg(long, conflicts_with = "offline")]
     pub online: bool,
 
-    /// Show detailed verification steps
+    /// Reserved flag: accepted, currently does not change the output
     ///
-    /// Displays each verification step as it completes.
-    /// Useful for debugging verification failures.
+    /// Step-by-step output is not implemented yet.
+    // SEAM(none): --verbose is accepted but the step-by-step output is not implemented; a separate task will close it.
     #[arg(short, long)]
     pub verbose: bool,
 
@@ -258,6 +258,23 @@ pub struct VerifyArgs {
     /// boundary outward to a certificate you never meant to trust.
     #[arg(long, value_hint = ValueHint::AnyPath)]
     pub tsa_intermediates: Option<PathBuf>,
+
+    /// Pinned public key of the log operator, to check checkpoint signatures
+    ///
+    /// Format: `base64:` followed by the standard padded base64 of the 32-byte
+    /// Ed25519 public key (51 characters in all). With it, the Ed25519
+    /// signature of every receipt's checkpoint is verified under this key
+    /// (ATL §5.2), and a signature that does not verify -- or a checkpoint
+    /// `key_id` that is not the SHA-256 of this key -- makes the receipt
+    /// invalid. Without it, the signature is not checked and nothing else
+    /// changes.
+    ///
+    /// The key is trust material: obtain it once, out of band, and pin it
+    /// here. This tool never downloads it. The check is made under this one
+    /// key only; a receipt signed by another key of the log fails it, which
+    /// does not make that receipt invalid in absolute terms.
+    #[arg(long, value_name = "base64:KEY", value_parser = crate::verify::log_key::parse_log_key)]
+    pub log_key: Option<crate::verify::log_key::LogKey>,
 }
 
 /// Arguments for the inspect command
@@ -484,6 +501,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         }
     }
 
@@ -628,6 +646,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         assert!(args.is_batch_mode());
 
@@ -640,6 +659,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         assert!(!args2.is_batch_mode());
     }
@@ -655,6 +675,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         assert!(args.is_verbose());
 
@@ -667,6 +688,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         assert!(!args2.is_verbose());
     }
@@ -682,6 +704,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         let mode = args.determine_mode().unwrap();
         assert_eq!(mode, VerificationMode::Offline);
@@ -699,6 +722,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         let mode = args.determine_mode().unwrap();
         assert_eq!(mode, VerificationMode::Offline);
@@ -716,6 +740,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         let result = args.determine_mode();
         assert!(result.is_err());
@@ -732,6 +757,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         let result = args.validate();
         assert!(result.is_err());
@@ -753,6 +779,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         let result = args.validate();
         assert!(result.is_err());
@@ -777,6 +804,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         let result = args.validate();
         assert!(result.is_err());
@@ -804,6 +832,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         let result = args.validate();
         assert!(result.is_ok());
@@ -827,6 +856,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         let result = args.validate();
         assert!(result.is_ok());
@@ -850,6 +880,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
         // Should still succeed, just prints warning
         let result = args.validate();
@@ -867,6 +898,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
 
         // --offline flag should return Offline regardless of anchors
@@ -891,6 +923,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
 
         // No anchors = should return Offline immediately without network check
@@ -910,6 +943,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
 
         // --online flag without online feature should error
@@ -929,6 +963,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
 
         // Has anchors but no online feature - should return Offline
@@ -948,6 +983,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
 
         // --online flag with online feature - result depends on actual internet
@@ -968,6 +1004,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
 
         // Auto-detect with anchors and online feature
@@ -987,6 +1024,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
 
         // --online flag with online feature
@@ -1007,6 +1045,7 @@ mod tests {
             allow_single_anchor: false,
             tsa_trust_store: None,
             tsa_intermediates: None,
+            log_key: None,
         };
 
         // Auto-detect with online feature

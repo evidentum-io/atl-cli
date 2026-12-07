@@ -8,6 +8,7 @@ use atl_core::TrustStore;
 
 use crate::error::{CliError, CliResult};
 use crate::verify::consistency::{verify_consistency, ConsistencyResult};
+use crate::verify::log_key::LogKey;
 use crate::verify::policy::AnchorPolicy;
 use crate::verify::single::{verify_single, SingleVerificationResult};
 use crate::verify::verdict::{ReasonCode, ReceiptVerdict, Status};
@@ -575,11 +576,12 @@ pub fn match_files_to_receipts(source_dir: &Path, receipt_dir: &Path) -> CliResu
 ///
 /// `trust_store` is forwarded unchanged to every [`verify_single`] call --
 /// see its docs for why RFC 3161 trust verification runs even in this
-/// (offline) batch path.
+/// (offline) batch path. So is `log_key`: one key applies to every receipt.
 pub fn verify_batch(
     source_dir: &Path,
     receipt_dir: &Path,
     trust_store: Option<&TrustStore>,
+    log_key: Option<&LogKey>,
     policy: AnchorPolicy,
 ) -> CliResult<BatchVerificationResult> {
     // Match files to receipts
@@ -600,7 +602,7 @@ pub fn verify_batch(
 
     // Verify each matched pair
     for (source_path, receipt_path) in matched {
-        match verify_single(&source_path, &receipt_path, trust_store, policy) {
+        match verify_single(&source_path, &receipt_path, trust_store, log_key, policy) {
             Ok(result) => match result.verdict().status {
                 Status::Valid => {
                     valid_count += 1;

@@ -1,0 +1,9 @@
+{
+  "args": [
+    "verify",
+    "files/document.pdf",
+    "receipts/invalid/malformed_json.atl"
+  ],
+  "code": 2,
+  "json": null
+}
