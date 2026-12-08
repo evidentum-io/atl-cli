@@ -9,6 +9,26 @@ Section references are to the ATL Protocol v2.0 specification.
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-08
+
+### Fixed — batch mode did not pair a file with its `.original.atl` receipt
+
+`atl-cli verify <dir> <dir>` paired a file `X` only with `X.atl`, so a
+directory holding `X` and `X.original.atl` reported `X` as `no_receipt`,
+`X.original.atl` as `no_source`, and verified nothing (exit 3). `X.original.atl`
+is now a receipt for `X` like `X.atl`; if both exist, both are verified, as two
+items. A source file literally named `X.original` still takes its own
+`X.original.atl`. The unmatched-files hint and `--help` name both forms.
+
+### Changed — batch output
+
+- `items[].receipt` in JSON names the receipt of an `error` item whose receipt
+  is known (it was `null`).
+- The human-readable batch report prints a `Receipt:` line under each item
+  that has a receipt.
+- The `Proof:` rows of the log consistency section take the `super_root` from
+  the participant's own receipt.
+
 ## [0.12.0] - 2026-12-07
 
 ### Added — `--log-key`: checkpoint-signature verification

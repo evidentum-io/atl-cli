@@ -56,6 +56,7 @@
 //! carries a proof about another receipt's tree. Both renderers say so.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use atl_core::{verify_cross_receipts, CrossReceiptVerificationResult};
 
@@ -114,6 +115,11 @@ pub struct ConsistencyResult {
     /// than identity — and dropped names entirely when the two lists
     /// differed in length.
     pub participants: Vec<String>,
+    /// The receipt file each entry of [`Self::participants`] came from, in
+    /// the same order. A source file with two receipts is listed twice under
+    /// one name, so this path, not the name, says whose result a
+    /// participant is.
+    pub participant_receipts: Vec<PathBuf>,
     /// §5.4.3 comparisons, within one log instance only.
     pub cross_results: Vec<CrossCheck>,
     /// Specific errors
@@ -225,6 +231,7 @@ pub fn verify_consistency(results: &[SingleVerificationResult]) -> CliResult<Con
     }
 
     let mut participants: Vec<String> = Vec::new();
+    let mut participant_receipts: Vec<PathBuf> = Vec::new();
     let mut cross_results: Vec<CrossCheck> = Vec::new();
     let mut errors: Vec<String> = Vec::new();
     let mut history_consistent = true;
@@ -237,6 +244,7 @@ pub fn verify_consistency(results: &[SingleVerificationResult]) -> CliResult<Con
         // so the indices a renderer prints name the receipts compared.
         let base = participants.len();
         participants.extend(sorted.iter().map(|r| file_name(r)));
+        participant_receipts.extend(sorted.iter().map(|r| r.receipt_path.clone()));
 
         for (offset, window) in sorted.windows(2).enumerate() {
             let (a, b) = (window[0], window[1]);
@@ -267,6 +275,7 @@ pub fn verify_consistency(results: &[SingleVerificationResult]) -> CliResult<Con
         genesis_super_root,
         receipt_count: participants.len(),
         participants,
+        participant_receipts,
         cross_results,
         errors,
     })

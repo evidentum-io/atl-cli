@@ -10,6 +10,7 @@ use crate::verify::anchor::AnchorVerdict;
 use crate::verify::batch::{verify_batch, BatchItemResult, BatchVerificationResult};
 use crate::verify::online::{receipt_requires_network, verify_anchors_online, OnlineConfig};
 use crate::verify::policy::AnchorPolicy;
+use crate::verify::receipt_name::PAIRING_CONVENTION;
 use crate::verify::single::{verify_single, SingleVerificationResult};
 use crate::verify::trust_store::{load_tsa_intermediates, load_tsa_trust_store};
 use crate::verify::verdict::{ReasonCode, ReceiptVerdict, Status};
@@ -305,9 +306,10 @@ fn batch_error(result: &BatchVerificationResult) -> Option<CliError> {
                 Some(ReasonCode::BatchItemsUnmatched) => format!(
                     "{} of {} named files were never verified: a source file with no matching \
                      receipt, or a receipt with no matching source file. The convention is \
-                     <name> alongside <name>.atl",
+                     {}",
                     result.unmatched_count,
-                    result.total_count()
+                    result.total_count(),
+                    PAIRING_CONVENTION
                 ),
                 Some(ReasonCode::BatchNothingVerified) => format!(
                     "none of the {} named files reached a verification result",

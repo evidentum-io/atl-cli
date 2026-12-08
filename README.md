@@ -13,7 +13,7 @@ Full documentation is available at:
 Install a tagged release with Cargo (Rust toolchain required):
 
 ```bash
-cargo install --git https://github.com/evidentum-io/atl-cli --tag v0.13.0 --locked
+cargo install --git https://github.com/evidentum-io/atl-cli --tag v0.13.1 --locked
 atl-cli --version
 ```
 
@@ -414,6 +414,19 @@ What the flag does **not** do:
   'single-anchor' (1 of 2 anchors verified; 1 unresolved)` — never a bare
   `VALID`.
 
+## Output changes in 0.13.1
+
+No fields were added or removed; exit codes are unchanged.
+
+- batch JSON: `items[].receipt` is now the receipt's name for an item with
+  status `error` whose receipt is known (it was `null`). It stays `null` for
+  `no_receipt`, `no_source` and for a directory entry that could not be
+  classified;
+- batch human-readable output: each item that has a receipt gets a
+  `    Receipt: <name>` line right after its `[i] <file>` line;
+- batch mode now also pairs a file `X` with `X.original.atl`; see *Batch mode:
+  unmatched files count*.
+
 ## Output changes in 0.13
 
 Added fields only; nothing was renamed or removed, and exit codes are
@@ -671,7 +684,9 @@ primary defence and scopes consistency proofs to within a single tree.
 
 ## Batch mode: unmatched files count
 
-Batch mode pairs a source file `X` with a receipt `X.atl`. Files that do not
+Batch mode pairs a source file `X` with a receipt named `X.atl` or
+`X.original.atl` (the receipt issued when the file was first accepted; both
+suffixes are lowercase and the match is byte for byte). Files that do not
 pair up are reported as `unmatched` — and they **block acceptance**. A batch
 is `valid` only when every path you named was verified and accepted.
 
@@ -685,6 +700,22 @@ work that was never done. Zero files verified is never a success, and
 Nothing about an unmatched file is *refuted* — it was never examined — so the
 status is `untrusted` (exit 3) with reason `batch_items_unmatched`, and the
 remedy is a naming fix, not trust material.
+
+Pairing rules:
+
+- A receipt `N.atl` belongs to the source file `N`. Only if there is no such
+  file and `N` is `M.original`, it belongs to the source file `M`. So a
+  source file literally named `A.original` keeps its own `A.original.atl`,
+  and at most one `.original` is removed.
+- If `X` has both `X.atl` and `X.original.atl`, both are verified, each as an
+  independent receipt and in that order: two items, counted twice in
+  `summary`. The batch is accepted only if both are accepted.
+- Nothing else is a receipt name: `X.orig.atl`, `X-original.atl`,
+  `X.ORIGINAL.atl` and similar stay unmatched.
+- The source and receipt directories may be the same one:
+  `atl-cli verify d d`, where `d` holds `X` and `X.original.atl`, pairs them.
+
+Single-file mode is unchanged: the receipt path is named explicitly.
 
 ## Trust material
 

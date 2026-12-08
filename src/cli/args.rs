@@ -116,7 +116,8 @@ pub struct VerifyArgs {
     /// Path to receipt file (.atl) or directory
     ///
     /// If a file: must be .atl receipt file
-    /// If a directory: contains .atl files matched to source files
+    /// If a directory: contains .atl files matched to source files, as
+    /// `<name>.atl` or `<name>.original.atl` for a source file `<name>`
     #[arg(value_hint = ValueHint::AnyPath)]
     pub receipt: PathBuf,
 
