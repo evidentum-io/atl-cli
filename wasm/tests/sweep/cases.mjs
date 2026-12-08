@@ -7,7 +7,7 @@ import { join } from "node:path";
 const CORPUS = new URL("../corpus/", import.meta.url).pathname;
 
 /** Bases the corrupted variants are made from: one per receipt tier and shape. */
-const MUTATED_BASES = ["rd-full", "rd-tsa", "rd-lite", "td-document", "log-key"];
+const MUTATED_BASES = ["rd-full", "rd2-full", "rd-tsa", "rd-lite", "td-document", "log-key"];
 
 /** Trust material variants a case runs under. */
 export const TRUST = {
@@ -424,6 +424,7 @@ export function loadCases(extraRoots = []) {
   const extra = extraRoots.flatMap((root) => caseDirs(root));
   const foreign = foreignAnchors();
   const cases = [];
+  const made = new Set();
   // The one place the matrix is made: every case, under each of the three trust variants it is
   // given for and under every key: none, a well-formed foreign one and a malformed one; the case
   // the corpus signed also under its own key.
@@ -452,12 +453,16 @@ export function loadCases(extraRoots = []) {
     for (const [name, mutate] of Object.entries(MUTATIONS)) {
       const receipt = parseKeepingNumbers(base.receipt.toString("utf8"));
       if (mutate(receipt, foreign) === false) continue;
+      made.add(name);
       add(base, `${id}/${name}`, { receipt: show(receipt), variant: name });
     }
     for (const [name, corrupt] of Object.entries(RAW)) {
       add(base, `${id}/${name}`, { receipt: corrupt(base.receipt), variant: name });
     }
   }
+  // A class of corruption that no base could carry would leave the comparison silently thinner.
+  const missing = Object.keys(MUTATIONS).filter((name) => !made.has(name));
+  if (missing.length > 0) throw new Error(`no case carries the corruption: ${missing.join(", ")}`);
   return cases;
 }
 

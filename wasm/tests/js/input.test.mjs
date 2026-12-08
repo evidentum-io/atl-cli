@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 
-import { foreignKey, input, readyModule, sample, signingKey, workspaceVersion } from "./support.mjs";
+import { foreignKey, freshModule, input, readyModule, sample, signingKey, workspaceVersion } from "./support.mjs";
 
 const key = (extra = {}) => input("log-key", { online: false, ...extra });
 const without = (object, ...names) => Object.fromEntries(Object.entries(object).filter(([k]) => !names.includes(k)));
@@ -249,4 +249,22 @@ test("should_report_a_failure_of_the_input_with_a_message_whatever_was_thrown", 
     assert.equal(typeof result.error, "string");
     assert.notEqual(result.error, "");
   }
+});
+
+test("should_reject_a_trust_list_with_a_hole_or_a_non_file_and_stay_usable", async () => {
+  const mod = await readyModule();
+  const good = input("rd-tsa", { online: false });
+  for (const list of [new Array(1), [undefined], [null], [7], [{ name: "a" }]]) {
+    assertRefused(await mod.verifyReceipt({ ...good, tsaRoots: list }), "tsaRoots");
+    assertRefused(await mod.verifyReceipt({ ...good, tsaIntermediates: list }), "tsaIntermediates");
+  }
+  assert.equal((await mod.verifyReceipt(good)).exitCode, 0);
+});
+
+test("should_retire_the_instance_when_it_cannot_be_started", async () => {
+  const mod = await freshModule();
+  assert.throws(() => mod.initModule(new Uint8Array(8)), /^Error: the module failed: .*; reload the page$/);
+  const result = await mod.verifyReceipt(input("rd-tsa", { online: false }));
+  assert.equal(result.exitCode, 2);
+  assert.match(result.error, /^the module failed: .*; reload the page$/);
 });

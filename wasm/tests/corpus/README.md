@@ -16,7 +16,7 @@ Public material only. Every case is a directory `<id>/receipt.atl` + `<id>/sourc
 the full-tier receipts name (`node tests/sweep/record_blocks.mjs`), so the online path is tested
 without a network.
 
-The corrupted variants (`tests/sweep/cases.mjs`, `MUTATED_BASES`) are made from `rd-full`, `rd-tsa`,
+The corrupted variants (`tests/sweep/cases.mjs`, `MUTATED_BASES`) are made from `rd-full`, `rd2-full`, `rd-tsa`,
 `rd-lite`, `td-document` and `log-key`.
 
 Shapes of receipt for which there is no public base, and so no case: RFC 3161 with a Super-Tree proof

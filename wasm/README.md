@@ -109,7 +109,7 @@ the artifact from the current tree into a directory of its own (not into `dist/`
 binary. It then runs `tests/sweep/sweep.mjs` over every case under no key, a well-formed foreign key
 and a malformed one (the command line refuses that key as an argument, the module ends in exit code 2
 with the same text); the case `log-key` also under its own key. The cases are the receipts of
-`tests/corpus/` under three trust variants, and corruptions of five of them (changed file, changed
+`tests/corpus/` under three trust variants, and corruptions of six of them (changed file, changed
 receipt fields, foreign appended anchors, removed or duplicated anchors, other spec versions, broken
 JSON, size limits). The module and `atl-cli` must agree on the exit code and on the JSON byte for
 byte (for exit code 2, on the error text); the classes of the next section are the expected

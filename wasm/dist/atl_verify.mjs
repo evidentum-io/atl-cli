@@ -441,8 +441,7 @@ export function initModule(wasmBytes) {
     initSync({ module: wasmBytes });
     moduleState = "ready";
   } catch (error) {
-    moduleState = "broken";
-    moduleFailure = `the module could not be instantiated: ${messageOf(error)}`;
+    retire(error);
     throw new Error(moduleFailure);
   }
 }
@@ -669,14 +668,18 @@ function isBytes(value) {
 function trustFilesOf(field, files) {
   if (!isSet(files)) return undefined;
   if (!Array.isArray(files)) throw invalid(field, "must be a list of {name, bytes}");
-  return files.map((file) => {
+  const checked = [];
+  // By index: a hole in the list is an element that is not a file.
+  for (let at = 0; at < files.length; at += 1) {
+    const file = files[at];
     const name = file?.name;
     const bytes = file?.bytes;
     if (typeof name !== "string" || !isBytes(bytes)) {
       throw invalid(field, "every file must be {name: string, bytes: Uint8Array}");
     }
-    return { name, bytes };
-  });
+    checked.push({ name, bytes });
+  }
+  return checked;
 }
 
 /**
