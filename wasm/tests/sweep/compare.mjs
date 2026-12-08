@@ -38,7 +38,23 @@ export function expectedDivergence(cli, mod) {
     const rejected = ours.anchor_verification.results.findIndex(
       (a) => a.type === "bitcoin_ots" && a.state === "refuted" && a.reason_code === "bitcoin_ots_proof_invalid" && REJECTION.test(a.error ?? ""),
     );
-    if (rejected < 0 || mod.code === 0 || ours.status === "valid") return "the module did not reject the proof as specified";
+    if (rejected < 0) return "the module did not reject the proof as specified";
+    // The verdict that follows. A receipt that atl-cli already refutes (another file, a foreign
+    // key) stays as atl-cli has it. Otherwise the refuted anchor refutes the anchor, not the
+    // receipt: it is untrusted, exit code 3, and what is missing is the quorum when another
+    // anchor was verified, and any anchor when none was.
+    const others0 = ours.anchor_verification.results.filter((_a, i) => i !== rejected);
+    const expected =
+      theirs.status === "invalid"
+        ? { code: 1, status: "invalid", reason: theirs.reason_code }
+        : {
+            code: 3,
+            status: "untrusted",
+            reason: others0.some((a) => a.state === "verified") ? "anchor_quorum_unmet" : "receipt_unanchored",
+          };
+    if (mod.code !== expected.code || ours.status !== expected.status || ours.reason_code !== expected.reason) {
+      return `the verdict is exit code ${mod.code}, ${ours.status}, ${ours.reason_code}; expected ${expected.code}, ${expected.status}, ${expected.reason}`;
+    }
     const others = (d) => JSON.stringify(d.anchor_verification.results.filter((_a, i) => i !== rejected));
     if (others(theirs) !== others(ours)) return "the module changed the result of an anchor that was not rejected";
     return null;

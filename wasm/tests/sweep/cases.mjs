@@ -424,34 +424,38 @@ export function loadCases(extraRoots = []) {
   const extra = extraRoots.flatMap((root) => caseDirs(root));
   const foreign = foreignAnchors();
   const cases = [];
-  // One case per key: every case without a key, with a well-formed foreign one and with a
-  // malformed one; the case the corpus signed also with its own key.
-  const add = (base, id, fields) => {
+  // The one place the matrix is made: every case, under each of the three trust variants it is
+  // given for and under every key: none, a well-formed foreign one and a malformed one; the case
+  // the corpus signed also under its own key.
+  const add = (base, id, fields, trusts = ["none", "full", "rootsOnly"]) => {
     const keys = ["none", "foreign", "malformed", ...(base.id === "log-key" ? ["right"] : [])];
-    for (const key of keys) {
-      cases.push({ ...base, ...fields, id: key === "none" ? id : `${id}+${key}-key`, key });
+    for (const trust of trusts) {
+      for (const key of keys) {
+        const named = trusts.length > 1 ? `${id}/${trust}` : id;
+        cases.push({ ...base, ...fields, trust, id: key === "none" ? named : `${named}+${key}-key`, key });
+      }
     }
   };
   for (const [root, id] of [...bundled, ...extra]) {
     const base = loadBase(id, root);
-    for (const trust of ["none", "full", "rootsOnly"]) {
-      add(base, `${id}/${trust}`, { trust, variant: trust });
-    }
+    add(base, id, { variant: "base" });
     cases.push({ ...base, id: `${id}/trust-broken`, trust: "broken", variant: "trust-broken", explicitErrorOnly: true, key: "none" });
+    // The receipt named as the service names its first receipt of a file.
+    add(base, `${id}/original-name`, { receiptName: "source.bin.original.atl", variant: "original-name" });
     if (root === CORPUS && !MUTATED_BASES.includes(id)) continue;
 
     const changedFile = Buffer.from(base.source);
     changedFile[0] ^= 0x01;
-    add(base, `${id}/file-changed`, { source: changedFile, trust: "full", variant: "file-changed" });
-    add(base, `${id}/file-empty`, { source: Buffer.alloc(0), trust: "full", variant: "file-empty" });
+    add(base, `${id}/file-changed`, { source: changedFile, variant: "file-changed" });
+    add(base, `${id}/file-empty`, { source: Buffer.alloc(0), variant: "file-empty" });
 
     for (const [name, mutate] of Object.entries(MUTATIONS)) {
       const receipt = parseKeepingNumbers(base.receipt.toString("utf8"));
       if (mutate(receipt, foreign) === false) continue;
-      add(base, `${id}/${name}`, { receipt: show(receipt), trust: "full", variant: name });
+      add(base, `${id}/${name}`, { receipt: show(receipt), variant: name });
     }
     for (const [name, corrupt] of Object.entries(RAW)) {
-      add(base, `${id}/${name}`, { receipt: corrupt(base.receipt), trust: "full", variant: name });
+      add(base, `${id}/${name}`, { receipt: corrupt(base.receipt), variant: name });
     }
   }
   return cases;

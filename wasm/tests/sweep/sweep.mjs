@@ -65,6 +65,8 @@ function writeTrustDirs(work, kind) {
   return flags;
 }
 
+const receiptNameOf = (testCase) => testCase.receiptName ?? "receipt.atl";
+
 const keyFlags = (testCase) => {
   const key = keyText(testCase.key);
   return key === undefined ? [] : ["--log-key", key];
@@ -74,11 +76,11 @@ function runCli(testCase, mode) {
   const work = mkdtempSync(join(tmpdir(), "atl-sweep-"));
   try {
     writeFileSync(join(work, "source.bin"), testCase.source);
-    writeFileSync(join(work, "receipt.atl"), testCase.receipt);
+    writeFileSync(join(work, receiptNameOf(testCase)), testCase.receipt);
     const flags = writeTrustDirs(work, testCase.trust);
     const run = spawnSync(
       options["atl-cli"],
-      ["verify", "source.bin", "receipt.atl", "--json", "--no-color", `--${mode}`, ...flags, ...keyFlags(testCase)],
+      ["verify", "source.bin", receiptNameOf(testCase), "--json", "--no-color", `--${mode}`, ...flags, ...keyFlags(testCase)],
       { cwd: work, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
     );
     return { code: run.status, stdout: run.stdout, stderr: run.stderr };
@@ -103,7 +105,7 @@ async function runModuleWith(testCase, mode) {
     receipt: new Uint8Array(testCase.receipt),
     fileSha256: sha256(testCase.source),
     sourceName: "source.bin",
-    receiptName: "receipt.atl",
+    receiptName: receiptNameOf(testCase),
     tsaRoots: files?.roots,
     tsaIntermediates: files?.intermediates,
     logKey: keyText(testCase.key),

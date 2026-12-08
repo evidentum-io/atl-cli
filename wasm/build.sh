@@ -42,6 +42,8 @@ wasm_opt="$tools/bin/wasm-opt"
 [ "$("$wasm_bindgen" --version)" = "wasm-bindgen $WASM_BINDGEN_VERSION" ] \
   || fail "wasm-bindgen is not $WASM_BINDGEN_VERSION"
 installed wasm-opt "$WASM_OPT_VERSION" || fail "wasm-opt is not $WASM_OPT_VERSION"
+[ "$("$wasm_opt" --version)" = "wasm-opt version $BINARYEN_VERSION (version_$BINARYEN_VERSION)" ] \
+  || fail "wasm-opt is not $WASM_OPT_VERSION (the binary does not report binaryen $BINARYEN_VERSION)"
 
 # Paths that would otherwise be embedded in the binary.
 sysroot="$(rustc --print sysroot)"

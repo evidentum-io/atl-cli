@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import vm from "node:vm";
 
 import { foreignKey, input, readyModule, sample, signingKey, workspaceVersion } from "./support.mjs";
 
@@ -203,5 +204,49 @@ test("should_pass_receipt_text_of_any_kind_to_the_parse_of_atl_cli", async () =>
     assert.doesNotMatch(result.error, /^invalid input/);
     if (result.exitCode === 2) assert.equal(result.json, "");
     else assert.equal(result.result.verification.checkpoint_signature, "verified");
+  }
+});
+
+test("should_reject_input_unknown_fields_that_are_not_enumerable_or_are_symbols", async () => {
+  const mod = await readyModule();
+  const hidden = key();
+  Object.defineProperty(hidden, "hidden", { value: 1, enumerable: false });
+  assertRefused(await mod.verifyReceipt(hidden), "hidden");
+  const symbol = key();
+  symbol[Symbol("extra")] = 1;
+  assertRefused(await mod.verifyReceipt(symbol), "Symbol\\(extra\\)");
+});
+
+test("should_accept_bytes_made_in_another_realm", async () => {
+  const mod = await readyModule();
+  const foreignBytes = (bytes) => vm.runInNewContext("new Uint8Array(bytes)", { bytes: [...bytes] });
+  const given = key({ logKey: signingKey });
+  const other = await mod.verifyReceipt({
+    ...given,
+    receipt: foreignBytes(given.receipt),
+    fileSha256: foreignBytes(given.fileSha256),
+    tsaRoots: given.tsaRoots.map((file) => ({ name: file.name, bytes: foreignBytes(file.bytes) })),
+  });
+  const same = await mod.verifyReceipt(given);
+  assert.equal(other.error, "");
+  assert.equal(other.json, same.json);
+  assertRefused(await mod.verifyReceipt({ ...given, receipt: vm.runInNewContext("new Uint16Array(4)") }), "receipt");
+});
+
+test("should_report_a_failure_of_the_input_with_a_message_whatever_was_thrown", async () => {
+  const mod = await readyModule();
+  const throwing = (thrown) => ({
+    ...key(),
+    get online() {
+      throw thrown;
+    },
+  });
+  const hostile = { toString() { throw new Error("no text"); } };
+  for (const thrown of [new Error(""), "", undefined, null, Object.create(null), hostile]) {
+    const result = await mod.verifyReceipt(throwing(thrown));
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.json, "");
+    assert.equal(typeof result.error, "string");
+    assert.notEqual(result.error, "");
   }
 });

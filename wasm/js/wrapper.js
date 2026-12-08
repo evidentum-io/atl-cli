@@ -275,10 +275,18 @@ function invalid(field, rule) {
 /** An optional field is not set when it is absent, `undefined` or `null`. */
 const isSet = (value) => value !== undefined && value !== null;
 
+/**
+ * Whether `value` is a `Uint8Array`, whichever realm (frame, worker) made it: `instanceof` is false
+ * for one from another realm. The one test every byte field goes through.
+ */
+function isBytes(value) {
+  return ArrayBuffer.isView(value) && Object.prototype.toString.call(value) === "[object Uint8Array]";
+}
+
 function checkTrustFiles(field, files) {
   if (!Array.isArray(files)) throw invalid(field, "must be a list of {name, bytes}");
   for (const file of files) {
-    if (typeof file?.name !== "string" || !(file.bytes instanceof Uint8Array)) {
+    if (typeof file?.name !== "string" || !(isBytes(file.bytes))) {
       throw invalid(field, "every file must be {name: string, bytes: Uint8Array}");
     }
   }
@@ -293,12 +301,13 @@ function prepare(input) {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     throw invalid("input", "must be an object");
   }
-  for (const key of Object.keys(input)) {
-    if (!FIELDS.includes(key)) throw invalid(key, "unknown field");
+  // Every own key, enumerable or not, string or symbol.
+  for (const key of Reflect.ownKeys(input)) {
+    if (!FIELDS.includes(key)) throw invalid(String(key), "unknown field");
   }
   const { receipt, fileSha256, sourceName, receiptName } = input;
-  if (!(receipt instanceof Uint8Array)) throw invalid("receipt", "must be a Uint8Array");
-  if (!(fileSha256 instanceof Uint8Array) || fileSha256.length !== 32) {
+  if (!isBytes(receipt)) throw invalid("receipt", "must be a Uint8Array");
+  if (!isBytes(fileSha256) || fileSha256.length !== 32) {
     throw invalid("fileSha256", "must be a Uint8Array of 32 bytes");
   }
   if (typeof sourceName !== "string") throw invalid("sourceName", "must be a string");
@@ -415,10 +424,17 @@ function finish(verification) {
   return { exitCode, json, result, error: "" };
 }
 
-function failure(message) {
-  return { exitCode: 2, json: "", result: null, error: message };
+/** The one place a failure's text is formed: always a non-empty string, whatever was thrown. */
+function messageOf(error) {
+  let text = "";
+  try {
+    text = error instanceof Error ? error.message : String(error);
+  } catch {
+    // A thrown value that cannot be turned into text.
+  }
+  return typeof text === "string" && text !== "" ? text : "the module failed for an unknown reason";
 }
 
-function messageOf(error) {
-  return error instanceof Error ? error.message : String(error);
+function failure(message) {
+  return { exitCode: 2, json: "", result: null, error: messageOf(new Error(message)) };
 }

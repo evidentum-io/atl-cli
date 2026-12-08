@@ -133,6 +133,49 @@ fn should_refuse_to_build_with_another_wasm_bindgen_and_write_nothing() {
 }
 
 #[test]
+fn should_refuse_to_build_with_another_wasm_opt_and_write_nothing() {
+    let _turn = ONE_BUILD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dist = fresh_dir("wasm-opt-test");
+    std::fs::write(dist.join("atl_verify.wasm"), "old").expect("old");
+    // Both tools are registered as installed; the wasm-opt that would run is of another version.
+    let tools = fresh_dir("wasm-opt-test-tools");
+    std::fs::create_dir_all(tools.join("bin")).expect("bin");
+    let registry = "(registry+https://github.com/rust-lang/crates.io-index)";
+    std::fs::write(
+        tools.join(".crates.toml"),
+        format!(
+            "[v1]\n\"wasm-bindgen-cli 0.2.130 {registry}\" = [\"wasm-bindgen\"]\n\
+             \"wasm-opt 0.133.0 {registry}\" = [\"wasm-opt\"]\n"
+        ),
+    )
+    .expect("crates");
+    for (name, says) in
+        [("wasm-bindgen", "wasm-bindgen 0.2.130"), ("wasm-opt", "wasm-opt version 99 (version_99)")]
+    {
+        let fake = tools.join("bin").join(name);
+        std::fs::write(&fake, format!("#!/bin/sh\necho '{says}'\n")).expect("fake");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        }
+    }
+    let output = build(&dist, |command| {
+        command.env("ATL_WASM_TOOLS_DIR", &tools);
+    });
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("wasm-opt is not"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(std::fs::read_to_string(dist.join("atl_verify.wasm")).expect("old"), "old");
+    assert!(!dist.join("atl_verify.mjs").exists() && !dist.join("SHA256SUMS").exists());
+    std::fs::remove_dir_all(&dist).ok();
+    std::fs::remove_dir_all(&tools).ok();
+}
+
+#[test]
 fn should_refuse_to_assemble_glue_of_another_shape_and_write_nothing() {
     let work = fresh_dir("wasm-assemble-test");
     std::fs::write(work.join("glue.js"), "export function unexpected() {}\n").expect("glue");
