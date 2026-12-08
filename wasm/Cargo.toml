@@ -1,0 +1,56 @@
+[package]
+name = "atl-verify-wasm"
+version.workspace = true
+description = "WebAssembly build of the atl-cli single-receipt verification"
+edition = "2024"
+rust-version = "1.96.0"
+license = "Apache-2.0"
+publish = false
+repository = "https://github.com/evidentum-io/atl-cli"
+readme = "README.md"
+categories = ["cryptography", "wasm"]
+keywords = ["atl", "wasm", "verification"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+atl-cli-logic = { path = "logic" }
+atl-core = { version = "0.30", default-features = false, features = ["rfc3161-verify", "bitcoin-ots"] }
+der = "0.7"
+x509-cert = "0.2"
+futures = { version = "0.3", default-features = false, features = ["alloc"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+hex = "0.4"
+wasm-bindgen = "=0.2.130"
+getrandom = { version = "0.2", features = ["custom"] }
+
+[dev-dependencies]
+sha2 = "0.10"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unused_qualifications = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+cargo = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+arithmetic_side_effects = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+missing_panics_doc = "deny"
+# Duplicate versions in the dependency tree come from atl-core and the RustCrypto stack; cargo-deny
+# is the gate for them.
+multiple_crate_versions = "allow"

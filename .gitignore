@@ -7,3 +7,6 @@
 
 # Local-only override for developing against a sibling atl-core checkout
 /.cargo/config.toml
+
+# Build tools of the WebAssembly module
+/wasm/.tools/

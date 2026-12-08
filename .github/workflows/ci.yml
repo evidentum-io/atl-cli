@@ -18,7 +18,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - run: cargo fmt --all -- --check
+      # The crates of `wasm/` are formatted by the `wasm` job, with their own toolchain.
+      - run: cargo fmt -p atl-cli -- --check
 
   clippy:
     name: Clippy
@@ -41,8 +42,57 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      # The tests of `wasm/` build the module with the toolchain of `wasm/rust-toolchain.toml`.
+      - uses: dtolnay/rust-toolchain@1.96.0
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --all-targets --no-fail-fast
+      - uses: actions/cache@v4
+        with:
+          path: wasm/.tools
+          key: wasm-tools-${{ runner.os }}-${{ hashFiles('wasm/pins.env') }}
+      - run: cargo test --workspace --all-targets --no-fail-fast
+
+  wasm:
+    name: WebAssembly module
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.96.0
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v4
+        with:
+          path: wasm/.tools
+          key: wasm-tools-${{ runner.os }}-${{ hashFiles('wasm/pins.env') }}
+      # `wasm/rust-toolchain.toml` pins the toolchain of everything run from `wasm/`.
+      - name: Format
+        working-directory: wasm
+        run: cargo fmt -p atl-verify-wasm -p atl-cli-logic -- --check
+      - name: Clippy
+        working-directory: wasm
+        run: |
+          cargo clippy -p atl-verify-wasm -p atl-cli-logic --all-targets -- -D warnings
+          cargo clippy -p atl-verify-wasm -p atl-cli-logic --target wasm32-unknown-unknown -- -D warnings
+      - name: Build the module into a clean directory
+        run: |
+          rm -rf "$RUNNER_TEMP/wasm-dist"
+          DIST_DIR="$RUNNER_TEMP/wasm-dist" wasm/build.sh
+      - name: The committed bytes are the bytes of this build
+        run: |
+          for file in atl_verify.wasm atl_verify.mjs SHA256SUMS; do
+            cmp "$RUNNER_TEMP/wasm-dist/$file" "wasm/dist/$file"
+          done
+      - name: Two builds give the same bytes
+        run: wasm/tests/reproducible.sh
 
   msrv:
     name: MSRV (1.92.0)
