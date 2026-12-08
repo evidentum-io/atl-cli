@@ -10,6 +10,7 @@ use crate::error::{CliError, CliResult};
 use crate::verify::consistency::{verify_consistency, ConsistencyResult};
 use crate::verify::log_key::LogKey;
 use crate::verify::policy::AnchorPolicy;
+use crate::verify::receipt_name::{has_atl_extension, source_name_for_receipt, ReceiptKind};
 use crate::verify::single::{verify_single, SingleVerificationResult};
 use crate::verify::verdict::{ReasonCode, ReceiptVerdict, Status};
 
@@ -44,7 +45,6 @@ pub enum BatchItemResult {
     /// Error during verification
     Error {
         source: PathBuf,
-        #[allow(dead_code)]
         receipt: Option<PathBuf>,
         error: CliError,
     },
@@ -322,19 +322,6 @@ impl BatchVerificationResult {
     }
 }
 
-/// The source filename a `<name>.atl` receipt claims to accompany.
-///
-/// Works on `OsStr` throughout so non-UTF-8 names survive intact; see the
-/// keying comment in [`match_files_to_receipts`] for why that matters.
-fn strip_atl_suffix(name: &std::ffi::OsStr) -> Option<OsString> {
-    let path = Path::new(name);
-    if path.extension() == Some(std::ffi::OsStr::new("atl")) {
-        path.file_stem().map(OsString::from)
-    } else {
-        None
-    }
-}
-
 /// A directory entry the walk could neither classify nor check.
 ///
 /// Kept as a value instead of being returned as an error, for the same
@@ -434,11 +421,6 @@ fn walk_directory(
     Ok((files, unreadable))
 }
 
-/// Whether `path` carries the `.atl` receipt extension.
-fn has_atl_extension(path: &Path) -> bool {
-    path.extension() == Some(std::ffi::OsStr::new("atl"))
-}
-
 /// Every path the two directories yielded, sorted into the buckets the batch
 /// accounts for. Every entry seen ends up in exactly one of these fields —
 /// that is the invariant the batch verdict rests on.
@@ -458,7 +440,9 @@ pub struct FileMatching {
 ///
 /// # Matching Rules
 ///
-/// 1. `document.pdf` matches `document.pdf.atl`
+/// 1. `document.pdf` matches `document.pdf.atl` and
+///    `document.pdf.original.atl` (see
+///    [`source_name_for_receipt`] for the rule and its priority)
 /// 2. Exact basename match in different directories
 ///
 /// # Arguments
@@ -505,32 +489,44 @@ pub fn match_files_to_receipts(source_dir: &Path, receipt_dir: &Path) -> CliResu
         return Err(CliError::EmptyReceiptDirectory(receipt_dir.to_path_buf()));
     }
 
-    // Build receipt lookup by expected source name
+    // Receipts keyed by the source name `source_name_for_receipt` derives.
     // Keyed by `OsString`, not by `to_string_lossy()`: lossy conversion maps
     // every invalid UTF-8 byte to U+FFFD, so two genuinely different filenames
     // can collapse onto one key. One receipt would then match a file that is
     // not its own, and a file whose real pair is absent would never be
     // reported unmatched.
-    let mut receipt_map: HashMap<OsString, PathBuf> = HashMap::new();
+    let source_names: HashSet<&std::ffi::OsStr> = source_files
+        .iter()
+        .filter_map(|path| path.file_name())
+        .collect();
+    let mut receipt_map: HashMap<(OsString, ReceiptKind), PathBuf> = HashMap::new();
     for receipt_path in &receipt_files {
         if let Some(name) = receipt_path.file_name() {
-            if let Some(source_name) = strip_atl_suffix(name) {
-                receipt_map.insert(source_name, receipt_path.clone());
+            if let Some((source_name, kind)) =
+                source_name_for_receipt(name, |candidate| source_names.contains(candidate))
+            {
+                receipt_map.insert((source_name, kind), receipt_path.clone());
             }
         }
     }
 
-    // Match files
+    // Match files. A source can pair with both of its receipts; the plain
+    // one is listed first.
     let mut matched = Vec::new();
     let mut unmatched_sources = Vec::new();
     let mut used_receipts = HashSet::new();
 
     for source_path in &source_files {
         if let Some(name) = source_path.file_name() {
-            if let Some(receipt_path) = receipt_map.get(name) {
-                matched.push((source_path.clone(), receipt_path.clone()));
-                used_receipts.insert(receipt_path.clone());
-            } else {
+            let mut paired = false;
+            for kind in [ReceiptKind::Plain, ReceiptKind::Original] {
+                if let Some(receipt_path) = receipt_map.get(&(name.to_os_string(), kind)) {
+                    matched.push((source_path.clone(), receipt_path.clone()));
+                    used_receipts.insert(receipt_path.clone());
+                    paired = true;
+                }
+            }
+            if !paired {
                 unmatched_sources.push(source_path.clone());
             }
         }
@@ -788,32 +784,102 @@ mod tests {
         assert_eq!(m.matched.len(), 1);
     }
 
-    /// The receipt-to-source name mapping, at the boundaries where the old
-    /// `strip_suffix(".atl")` on a lossy string and the current
-    /// `Path::extension` / `file_stem` pair can disagree.
+    fn names(paths: &[PathBuf]) -> Vec<String> {
+        paths
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
+    }
+
     #[test]
-    fn strip_atl_suffix_boundaries() {
-        use std::ffi::OsStr;
+    fn should_match_source_with_both_receipts_plain_first() {
+        let source_dir = TempDir::new().unwrap();
+        let receipt_dir = TempDir::new().unwrap();
+        std::fs::write(source_dir.path().join("X"), b"content").unwrap();
+        std::fs::write(receipt_dir.path().join("X.original.atl"), b"{}").unwrap();
+        std::fs::write(receipt_dir.path().join("X.atl"), b"{}").unwrap();
 
-        let strip = |name: &str| {
-            strip_atl_suffix(OsStr::new(name)).map(|s| s.to_string_lossy().into_owned())
-        };
+        let m = match_files_to_receipts(source_dir.path(), receipt_dir.path()).unwrap();
 
-        assert_eq!(strip("doc.pdf.atl").as_deref(), Some("doc.pdf"));
-        // A receipt for a receipt: the source name keeps its own `.atl`.
-        assert_eq!(strip("a.atl.atl").as_deref(), Some("a.atl"));
-        // Dotfiles: the leading dot belongs to the stem, not the extension.
-        assert_eq!(strip(".hidden.atl").as_deref(), Some(".hidden"));
-        assert_eq!(strip(".atl.atl").as_deref(), Some(".atl"));
-        // A bare `.atl` has no extension at all by Rust's rule, so it names
-        // no source. It never reaches here either -- the receipt walk keeps
-        // only entries whose extension *is* `atl` -- but the two must agree.
-        assert_eq!(strip(".atl"), None);
-        assert!(!has_atl_extension(Path::new(".atl")));
-        // Not receipts.
-        assert_eq!(strip("doc.pdf"), None);
-        assert_eq!(strip("noextension"), None);
-        assert_eq!(strip("doc.ATL"), None);
+        let receipts: Vec<PathBuf> = m.matched.iter().map(|(_, r)| r.clone()).collect();
+        assert_eq!(names(&receipts), ["X.atl", "X.original.atl"]);
+        assert!(m.matched.iter().all(|(s, _)| s.ends_with("X")));
+        assert!(m.unmatched_sources.is_empty());
+        assert!(m.unmatched_receipts.is_empty());
+    }
+
+    #[test]
+    fn should_pair_original_receipt_alone() {
+        let source_dir = TempDir::new().unwrap();
+        let receipt_dir = TempDir::new().unwrap();
+        std::fs::write(source_dir.path().join("X"), b"content").unwrap();
+        std::fs::write(receipt_dir.path().join("X.original.atl"), b"{}").unwrap();
+
+        let m = match_files_to_receipts(source_dir.path(), receipt_dir.path()).unwrap();
+
+        assert_eq!(m.matched.len(), 1);
+        assert!(m.unmatched_sources.is_empty());
+        assert!(m.unmatched_receipts.is_empty());
+    }
+
+    /// `X.original.atl` belongs to a source literally named `X.original`
+    /// when there is one; `X` then has no receipt.
+    #[test]
+    fn should_keep_plain_pairing_when_source_has_original_suffix() {
+        let source_dir = TempDir::new().unwrap();
+        let receipt_dir = TempDir::new().unwrap();
+        std::fs::write(source_dir.path().join("X"), b"content").unwrap();
+        std::fs::write(source_dir.path().join("X.original"), b"content").unwrap();
+        std::fs::write(receipt_dir.path().join("X.original.atl"), b"{}").unwrap();
+
+        let m = match_files_to_receipts(source_dir.path(), receipt_dir.path()).unwrap();
+
+        assert_eq!(m.matched.len(), 1);
+        assert!(m.matched[0].0.ends_with("X.original"));
+        assert_eq!(names(&m.unmatched_sources), ["X"]);
+        assert!(m.unmatched_receipts.is_empty());
+    }
+
+    #[test]
+    fn should_report_other_spellings_unmatched() {
+        for name in [
+            "X.ORIGINAL.atl",
+            "X.Original.atl",
+            "X .original.atl",
+            "X.original .atl",
+            "X.orig.atl",
+            "X_original.atl",
+            "X-original.atl",
+            "X.original.original.atl",
+            "X.\u{43e}riginal.atl",
+            ".original.atl",
+            "Y.atl",
+        ] {
+            let source_dir = TempDir::new().unwrap();
+            let receipt_dir = TempDir::new().unwrap();
+            std::fs::write(source_dir.path().join("X"), b"content").unwrap();
+            std::fs::write(receipt_dir.path().join(name), b"{}").unwrap();
+
+            let m = match_files_to_receipts(source_dir.path(), receipt_dir.path()).unwrap();
+
+            assert!(m.matched.is_empty(), "{name}");
+            assert_eq!(names(&m.unmatched_sources), ["X"], "{name}");
+            assert_eq!(names(&m.unmatched_receipts), [name], "{name}");
+        }
+    }
+
+    #[test]
+    fn should_not_take_receipt_with_uppercase_extension() {
+        let source_dir = TempDir::new().unwrap();
+        let receipt_dir = TempDir::new().unwrap();
+        std::fs::write(source_dir.path().join("X"), b"content").unwrap();
+        std::fs::write(receipt_dir.path().join("X.original.ATL"), b"{}").unwrap();
+        std::fs::write(receipt_dir.path().join("X.atl"), b"{}").unwrap();
+
+        let m = match_files_to_receipts(source_dir.path(), receipt_dir.path()).unwrap();
+
+        assert_eq!(m.matched.len(), 1);
+        assert!(m.unmatched_receipts.is_empty());
     }
 
     /// A source file may legitimately be named `x.atl`; its receipt is then

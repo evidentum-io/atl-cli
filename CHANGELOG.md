@@ -9,6 +9,26 @@ Section references are to the ATL Protocol v2.0 specification.
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-08
+
+### Fixed — batch mode did not pair a file with its `.original.atl` receipt
+
+`atl-cli verify <dir> <dir>` paired a file `X` only with `X.atl`, so a
+directory holding `X` and `X.original.atl` reported `X` as `no_receipt`,
+`X.original.atl` as `no_source`, and verified nothing (exit 3). `X.original.atl`
+is now a receipt for `X` like `X.atl`; if both exist, both are verified, as two
+items. A source file literally named `X.original` still takes its own
+`X.original.atl`. The unmatched-files hint and `--help` name both forms.
+
+### Changed — batch output
+
+- `items[].receipt` in JSON names the receipt of an `error` item whose receipt
+  is known (it was `null`).
+- The human-readable batch report prints a `Receipt:` line under each item
+  that has a receipt.
+- The `Proof:` rows of the log consistency section take the `super_root` from
+  the participant's own receipt.
+
 ## [0.12.0] - 2026-12-07
 
 ### Added — `--log-key`: checkpoint-signature verification
@@ -43,8 +63,8 @@ anchor appeared in full. What moved was the headline. "There is no anchor
 here" became "one anchor did not match", which reads as a local mishap and
 hides the more fundamental fact that no trust was established at all. A
 reader who reads one line — and a reader reads one line — was handed a choice
-made by somebody else. It is the defect this project spent six rounds
-removing from `atl-core`, one storey up, in the field a user actually sees.
+made by somebody else. It is the same defect that `atl-core` guards against,
+one storey up, in the field a user actually sees.
 
 **Every field that speaks for the receipt is now computed from facts a relay
 cannot move.** The quantity that carries this is the count of *verified*
@@ -52,11 +72,9 @@ anchors: anchors bearing a timestamp over this receipt's own root that chain
 to a trust root the **caller** supplied. Appending rubbish cannot lower it,
 and producing something that raises it is exactly what a stranger cannot do.
 
-Found by running a clean receipt and five tampered variants of it — append
-and prepend, RFC 3161 and Bitcoin, and a wrong `target` — through the CLI
-across five fixtures and four flag settings, and diffing the **entire**
-top-level output rather than the fields anybody had thought to check. Seven
-fields moved. Each is listed below with what it does now.
+Seven top-level fields used to change when anchors were appended to or
+prepended to a receipt (RFC 3161 and Bitcoin) or when the `target` was wrong.
+Each is listed below with what it does now.
 
 #### `reason_code`, and `errors[0]`
 
@@ -889,8 +907,7 @@ more; it is reported as `cryptographically_consistent` and is never counted
 as verified. The word "verified" is reserved for the strong sense throughout.
 
 This is recorded here, and in the README, rather than left as a code comment:
-the specification text is what needs amending. It is the same gap already
-noted as decision Р6 in `docs-md/atl-trust-model-decisions.md` — mechanisms
+the specification text is what needs amending. The gap is that mechanisms
 for *discovering* trust material are not the same as grounds for *trusting*
 it, and §5.5 should require both a path to a trust anchor and an external
 channel for obtaining that anchor.

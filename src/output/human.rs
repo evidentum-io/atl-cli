@@ -21,6 +21,7 @@ use crate::verify::batch::{BatchItemResult, BatchVerificationResult};
 use crate::verify::consistency::{ConsistencyResult, CrossCheck};
 use crate::verify::display_name::{file_display_name, report_path, report_safe};
 use crate::verify::policy::TrustAssessment;
+use crate::verify::receipt_name::PAIRING_CONVENTION;
 use crate::verify::single::SingleVerificationResult;
 use crate::verify::verdict::{ReasonCode, ReceiptVerdict, Status};
 
@@ -525,7 +526,7 @@ fn print_trust_hint(result: &SingleVerificationResult) {
             ReasonCode::BatchItemsUnmatched => println!(
                 "  - One or more files you named were never verified: a source file with\n    \
                  no matching receipt, or a receipt with no matching source file. The\n    \
-                 convention is <name> alongside <name>.atl. See the Unmatched rows above."
+                 convention is {PAIRING_CONVENTION}. See the Unmatched rows above."
             ),
             ReasonCode::BatchNothingVerified => println!(
                 "  - Nothing in this batch was verified. No file reached a verification\n    \
@@ -950,6 +951,43 @@ fn print_anchor_details(anchor: &AnchorVerificationResult, use_color: bool) {
     }
 }
 
+/// The "Proof:" rows: one per consistency participant, with the
+/// `super_root` of that participant's own receipt (not genesis).
+///
+/// The participants are taken from the consistency result rather than
+/// rebuilt here: a list built with a different filter or sort key than the
+/// check itself would name files by positional coincidence. Each is joined to
+/// its item by receipt path, not by source name, because a source file with
+/// two receipts appears under one name twice.
+fn receipt_proof_infos(result: &BatchVerificationResult) -> Vec<ReceiptProofInfo> {
+    let Some(consistency) = &result.consistency else {
+        return Vec::new();
+    };
+    consistency
+        .participants
+        .iter()
+        .zip(&consistency.participant_receipts)
+        .map(|(name, receipt_path)| {
+            let matching = result.items.iter().find_map(|item| match item {
+                BatchItemResult::Valid(r)
+                | BatchItemResult::Unanchored(r)
+                | BatchItemResult::Untrusted(r)
+                    if r.receipt_path == *receipt_path =>
+                {
+                    r.receipt.super_proof()
+                }
+                _ => None,
+            });
+            let super_root =
+                matching.map_or_else(|| "none".to_string(), |sp| sp.super_root.clone());
+            ReceiptProofInfo {
+                filename: name.clone(),
+                super_root,
+            }
+        })
+        .collect()
+}
+
 /// Print batch result
 pub fn print_batch_result(result: &BatchVerificationResult, use_color: bool) -> CliResult<()> {
     println!("Batch Verification Summary");
@@ -993,37 +1031,7 @@ pub fn print_batch_result(result: &BatchVerificationResult, use_color: bool) -> 
     println!("{}", result.unmatched_count);
     println!();
 
-    // Collect receipt proof info for display (using super_root, not genesis!)
-    // The receipts that took part, taken from the consistency result rather
-    // than rebuilt here: a list built with a different filter or sort key
-    // than the check itself would name files by positional coincidence.
-    let receipt_infos: Vec<ReceiptProofInfo> = result
-        .consistency
-        .as_ref()
-        .map(|c| {
-            c.participants
-                .iter()
-                .map(|name| {
-                    let matching = result.items.iter().find_map(|item| match item {
-                        BatchItemResult::Valid(r)
-                        | BatchItemResult::Unanchored(r)
-                        | BatchItemResult::Untrusted(r)
-                            if file_display_name(&r.source_path) == *name =>
-                        {
-                            r.receipt.super_proof()
-                        }
-                        _ => None,
-                    });
-                    let super_root =
-                        matching.map_or_else(|| "none".to_string(), |sp| sp.super_root.clone());
-                    ReceiptProofInfo {
-                        filename: name.clone(),
-                        super_root,
-                    }
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let receipt_infos = receipt_proof_infos(result);
 
     // Consistency, with the full proof
     if let Some(consistency) = &result.consistency {
@@ -1042,6 +1050,12 @@ pub fn print_batch_result(result: &BatchVerificationResult, use_color: bool) -> 
 
     for (i, item) in result.items.iter().enumerate() {
         print_batch_item(i + 1, item, use_color);
+    }
+
+    // The remedy for unmatched files is a naming fix; say which names pair.
+    if result.verdict().reason_code == Some(ReasonCode::BatchItemsUnmatched) {
+        println!("Unmatched files were never verified. Files pair by name: {PAIRING_CONVENTION}.");
+        println!();
     }
 
     // Overall status. A batch accepted only because the quorum was lowered
@@ -1272,6 +1286,14 @@ fn print_consistency(
     println!();
 }
 
+/// The `Receipt:` row of a batch item, escaped like the file name above it.
+fn print_receipt_name(receipt_path: &std::path::Path) {
+    println!(
+        "    Receipt: {}",
+        report_safe(&file_display_name(receipt_path))
+    );
+}
+
 fn print_batch_item(index: usize, item: &BatchItemResult, use_color: bool) {
     match item {
         // Every verified bucket prints its item's own verdict, so the
@@ -1284,6 +1306,7 @@ fn print_batch_item(index: usize, item: &BatchItemResult, use_color: bool) {
                 "[{index}] {}",
                 report_safe(&file_display_name(&result.source_path))
             );
+            print_receipt_name(&result.receipt_path);
             let verdict = result.verdict();
             let assessment = result.assessment();
             print!("    Status: ");
@@ -1323,8 +1346,15 @@ fn print_batch_item(index: usize, item: &BatchItemResult, use_color: bool) {
                 );
             }
         }
-        BatchItemResult::Error { source, error, .. } => {
+        BatchItemResult::Error {
+            source,
+            receipt,
+            error,
+        } => {
             println!("[{index}] {}", report_safe(&file_display_name(source)));
+            if let Some(receipt) = receipt {
+                print_receipt_name(receipt);
+            }
             print!("    Status: ");
             print_status("ERROR", false, use_color);
             println!("    Error: {}", error.terminal_text());
@@ -1647,6 +1677,48 @@ mod tests {
             consistency: None,
             items: vec![],
         }
+    }
+
+    /// Two receipts of one source file share a source name; each "Proof:"
+    /// row must still carry its own receipt's `super_root`.
+    #[test]
+    fn should_take_super_root_from_own_receipt_when_source_names_repeat() {
+        let mut plain = single_result(true, true);
+        plain.receipt_path = PathBuf::from("test.pdf.atl");
+        let mut original = single_result(true, true);
+        original.receipt_path = PathBuf::from("test.pdf.original.atl");
+        original.receipt = atl_core::Receipt::from_json(include_str!(
+            "../../test_data/receipts/valid/contract.pdf.atl"
+        ))
+        .expect("Failed to parse test receipt");
+
+        let plain_root = plain.receipt.super_proof().unwrap().super_root.clone();
+        let original_root = original.receipt.super_proof().unwrap().super_root.clone();
+        assert_ne!(plain_root, original_root, "fixtures must differ");
+
+        let mut result = batch(2, 0, 0);
+        result.consistency = Some(ConsistencyResult {
+            log_instance_count: 1,
+            history_consistent: true,
+            genesis_super_root: None,
+            receipt_count: 2,
+            participants: vec!["test.pdf".to_string(), "test.pdf".to_string()],
+            participant_receipts: vec![
+                PathBuf::from("test.pdf.original.atl"),
+                PathBuf::from("test.pdf.atl"),
+            ],
+            cross_results: vec![],
+            errors: vec![],
+        });
+        result.items = vec![
+            BatchItemResult::Valid(plain),
+            BatchItemResult::Valid(original),
+        ];
+
+        let infos = receipt_proof_infos(&result);
+        assert_eq!(infos.len(), 2);
+        assert_eq!(infos[0].super_root, original_root);
+        assert_eq!(infos[1].super_root, plain_root);
     }
 
     #[test]

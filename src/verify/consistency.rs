@@ -30,16 +30,15 @@
 //! *"to enable cross-receipt verification"*. The log a receipt belongs to is
 //! therefore a fact the receipt states about itself.
 //!
-//! This module used to take the first receipt the directory walk happened to
-//! yield, treat *its* genesis as the log every other receipt had to belong
-//! to, and report a mismatch as `history_consistent: false` — which the batch
-//! verdict turns into `invalid`, exit code 1, *the evidence was refuted*.
-//! That both broke §3.3.2 (the log identity came from filesystem ordering
-//! rather than from the receipt) and refuted evidence that nothing had
-//! disproved. §5.4.3 defines what to do when two genesis values agree; it
-//! defines no error for the case where they differ, because the identifier
-//! exists to keep receipts from different log instances from being compared
-//! in the first place.
+//! Taking the first receipt the directory walk happens to yield as the
+//! reference log, and reporting a different genesis as
+//! `history_consistent: false`, would turn the batch verdict into `invalid`
+//! (exit code 1, *the evidence was refuted*). That would make the log
+//! identity depend on filesystem ordering rather than on the receipt (against
+//! §3.3.2) and would refute evidence that nothing had disproved. §5.4.3
+//! defines what to do when two genesis values agree; it defines no error for
+//! the case where they differ, because the identifier exists to keep receipts
+//! from different log instances from being compared in the first place.
 //!
 //! So participants are grouped by the identifier §3.3.2 gives them, and
 //! §5.4.3 is applied within each group. Each receipt is then judged on its
@@ -56,6 +55,7 @@
 //! carries a proof about another receipt's tree. Both renderers say so.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use atl_core::{verify_cross_receipts, CrossReceiptVerificationResult};
 
@@ -64,11 +64,10 @@ use crate::verify::single::SingleVerificationResult;
 
 /// One §5.4.3 comparison, with the participants it actually compared.
 ///
-/// The indices are carried rather than recomputed by each renderer. Both
-/// renderers used to derive them positionally (`idx` → `idx + 1`), which
-/// held only while every participant belonged to one log instance; with
-/// receipts grouped by §3.3.2 identifier it would name pairs that were never
-/// compared.
+/// The indices are carried rather than recomputed by each renderer. Deriving
+/// them positionally (`idx` → `idx + 1`) holds only while every participant
+/// belongs to one log instance; with receipts grouped by §3.3.2 identifier it
+/// would name pairs that were never compared.
 #[derive(Debug)]
 pub struct CrossCheck {
     /// Index into [`ConsistencyResult::participants`] of the earlier receipt.
@@ -107,13 +106,17 @@ pub struct ConsistencyResult {
     /// instance and ordered within each one the way the comparisons walked
     /// them.
     ///
-    /// Carried here rather than reconstructed by each renderer. Both
-    /// renderers used to rebuild this list from the batch items with a
-    /// different filter and a different sort key than the check itself used,
-    /// so the `[i] -> [j]` rows named files by positional coincidence rather
-    /// than identity — and dropped names entirely when the two lists
-    /// differed in length.
+    /// Carried here rather than reconstructed by each renderer. Rebuilding
+    /// the list from the batch items with a different filter or sort key than
+    /// the check itself uses would make the `[i] -> [j]` rows name files by
+    /// positional coincidence rather than identity, and drop names entirely
+    /// when the two lists differed in length.
     pub participants: Vec<String>,
+    /// The receipt file each entry of [`Self::participants`] came from, in
+    /// the same order. A source file with two receipts is listed twice under
+    /// one name, so this path, not the name, says whose result a
+    /// participant is.
+    pub participant_receipts: Vec<PathBuf>,
     /// §5.4.3 comparisons, within one log instance only.
     pub cross_results: Vec<CrossCheck>,
     /// Specific errors
@@ -211,8 +214,7 @@ pub fn verify_consistency(results: &[SingleVerificationResult]) -> CliResult<Con
     // §5.4.3 step 2, applied as a grouping: receipts are compared only with
     // receipts carrying the same §3.3.2 identifier. Ordered by the
     // identifier itself, so nothing depends on which name the directory walk
-    // yielded first -- that ordering used to decide which log instance got to
-    // be "the right one".
+    // yielded first.
     let mut log_instances: BTreeMap<&str, Vec<&SingleVerificationResult>> = BTreeMap::new();
     for result in results {
         let Some(super_proof) = result.receipt.super_proof() else {
@@ -225,6 +227,7 @@ pub fn verify_consistency(results: &[SingleVerificationResult]) -> CliResult<Con
     }
 
     let mut participants: Vec<String> = Vec::new();
+    let mut participant_receipts: Vec<PathBuf> = Vec::new();
     let mut cross_results: Vec<CrossCheck> = Vec::new();
     let mut errors: Vec<String> = Vec::new();
     let mut history_consistent = true;
@@ -237,6 +240,7 @@ pub fn verify_consistency(results: &[SingleVerificationResult]) -> CliResult<Con
         // so the indices a renderer prints name the receipts compared.
         let base = participants.len();
         participants.extend(sorted.iter().map(|r| file_name(r)));
+        participant_receipts.extend(sorted.iter().map(|r| r.receipt_path.clone()));
 
         for (offset, window) in sorted.windows(2).enumerate() {
             let (a, b) = (window[0], window[1]);
@@ -267,6 +271,7 @@ pub fn verify_consistency(results: &[SingleVerificationResult]) -> CliResult<Con
         genesis_super_root,
         receipt_count: participants.len(),
         participants,
+        participant_receipts,
         cross_results,
         errors,
     })

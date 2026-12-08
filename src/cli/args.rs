@@ -116,7 +116,8 @@ pub struct VerifyArgs {
     /// Path to receipt file (.atl) or directory
     ///
     /// If a file: must be .atl receipt file
-    /// If a directory: contains .atl files matched to source files
+    /// If a directory: contains .atl files matched to source files, as
+    /// `<name>.atl` or `<name>.original.atl` for a source file `<name>`
     #[arg(value_hint = ValueHint::AnyPath)]
     pub receipt: PathBuf,
 
@@ -152,7 +153,7 @@ pub struct VerifyArgs {
     /// Reserved flag: accepted, currently does not change the output
     ///
     /// Step-by-step output is not implemented yet.
-    // SEAM(none): --verbose is accepted but the step-by-step output is not implemented; a separate task will close it.
+    // SEAM(none): --verbose is accepted but the step-by-step output is not implemented.
     #[arg(short, long)]
     pub verbose: bool,
 

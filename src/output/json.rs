@@ -549,9 +549,13 @@ pub fn print_batch_result(
             | BatchItemResult::Unanchored(r)
             | BatchItemResult::Untrusted(r)
             | BatchItemResult::Invalid(r) => batch_item_json(r),
-            BatchItemResult::Error { source, error, .. } => BatchItemJson {
+            BatchItemResult::Error {
+                source,
+                receipt,
+                error,
+            } => BatchItemJson {
                 file: file_name(source),
-                receipt: None,
+                receipt: receipt.as_deref().map(file_name),
                 status: "error",
                 assessment: None,
                 reason_code: Some(ReasonCode::BatchItemsErrored.as_str()),

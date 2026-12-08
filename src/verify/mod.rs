@@ -8,6 +8,7 @@ pub mod file;
 pub mod log_key;
 pub mod method;
 pub mod policy;
+pub mod receipt_name;
 pub mod single;
 pub mod trust_store;
 pub mod verdict;
