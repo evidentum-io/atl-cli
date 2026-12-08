@@ -283,13 +283,18 @@ function isBytes(value) {
   return ArrayBuffer.isView(value) && Object.prototype.toString.call(value) === "[object Uint8Array]";
 }
 
-function checkTrustFiles(field, files) {
+/** The checked files of one trust role, each file read once: `undefined` when the role is not set. */
+function trustFilesOf(field, files) {
+  if (!isSet(files)) return undefined;
   if (!Array.isArray(files)) throw invalid(field, "must be a list of {name, bytes}");
-  for (const file of files) {
-    if (typeof file?.name !== "string" || !(isBytes(file.bytes))) {
+  return files.map((file) => {
+    const name = file?.name;
+    const bytes = file?.bytes;
+    if (typeof name !== "string" || !isBytes(bytes)) {
       throw invalid(field, "every file must be {name: string, bytes: Uint8Array}");
     }
-  }
+    return { name, bytes };
+  });
 }
 
 /**
@@ -305,35 +310,33 @@ function prepare(input) {
   for (const key of Reflect.ownKeys(input)) {
     if (!FIELDS.includes(key)) throw invalid(String(key), "unknown field");
   }
-  const { receipt, fileSha256, sourceName, receiptName } = input;
+  // Each property is read once; what is checked is what is passed on.
+  const { receipt, fileSha256, sourceName, receiptName, logKey, online, fetchText, nowMs } = input;
+  const roots = input.tsaRoots;
+  const intermediates = input.tsaIntermediates;
   if (!isBytes(receipt)) throw invalid("receipt", "must be a Uint8Array");
   if (!isBytes(fileSha256) || fileSha256.length !== 32) {
     throw invalid("fileSha256", "must be a Uint8Array of 32 bytes");
   }
   if (typeof sourceName !== "string") throw invalid("sourceName", "must be a string");
   if (typeof receiptName !== "string") throw invalid("receiptName", "must be a string");
-  if (isSet(input.logKey) && typeof input.logKey !== "string") throw invalid("logKey", "must be a string");
-  if (isSet(input.online) && typeof input.online !== "boolean") throw invalid("online", "must be a boolean");
-  if (isSet(input.fetchText) && typeof input.fetchText !== "function") {
-    throw invalid("fetchText", "must be a function");
-  }
-  if (isSet(input.nowMs) && !(typeof input.nowMs === "number" && Number.isFinite(input.nowMs))) {
+  if (isSet(logKey) && typeof logKey !== "string") throw invalid("logKey", "must be a string");
+  if (isSet(online) && typeof online !== "boolean") throw invalid("online", "must be a boolean");
+  if (isSet(fetchText) && typeof fetchText !== "function") throw invalid("fetchText", "must be a function");
+  if (isSet(nowMs) && !(typeof nowMs === "number" && Number.isFinite(nowMs))) {
     throw invalid("nowMs", "must be a finite number");
-  }
-  for (const field of ["tsaRoots", "tsaIntermediates"]) {
-    if (isSet(input[field])) checkTrustFiles(field, input[field]);
   }
   return {
     receipt,
     fileSha256,
     sourceName,
     receiptName,
-    logKey: input.logKey ?? undefined,
-    tsaRoots: input.tsaRoots ?? undefined,
-    tsaIntermediates: input.tsaIntermediates ?? undefined,
-    online: input.online ?? true,
-    fetchText: input.fetchText ?? defaultFetchText,
-    nowMs: input.nowMs ?? Date.now(),
+    logKey: logKey ?? undefined,
+    tsaRoots: trustFilesOf("tsaRoots", roots),
+    tsaIntermediates: trustFilesOf("tsaIntermediates", intermediates),
+    online: online ?? true,
+    fetchText: fetchText ?? defaultFetchText,
+    nowMs: nowMs ?? Date.now(),
   };
 }
 

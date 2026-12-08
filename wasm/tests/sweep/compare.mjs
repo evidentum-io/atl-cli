@@ -16,7 +16,7 @@ export function expectedAcceptance(cli, mod, base) {
     const bitcoin = (d) => d.anchor_verification.results.find((a) => a.type === "bitcoin_ots");
     // atl-cli refuses the proof; the module reads it, and gives the result atl-cli gives for the
     // same receipt without the branch it cannot read: byte for byte, with the same exit code.
-    if (bitcoin(JSON.parse(cli.stdout)).reason_code !== "bitcoin_ots_proof_invalid") return "atl-cli did not refuse the proof";
+    if (bitcoin(parseExact(cli.stdout)).reason_code !== "bitcoin_ots_proof_invalid") return "atl-cli did not refuse the proof";
     if (mod.code !== base.code || mod.stdout !== base.stdout) return "the module's result is not the result of the receipt without the branch";
     return null;
   } catch {
@@ -24,11 +24,15 @@ export function expectedAcceptance(cli, mod, base) {
   }
 }
 
+/** Parses a document keeping every number as written, so integers beyond 2^53 compare exactly. */
+const parseExact = (text) =>
+  JSON.parse(text, (_key, value, context) => (typeof value === "number" ? JSON.rawJSON(context.source) : value));
+
 export function expectedDivergence(cli, mod) {
   if (cli.stdout === mod.stdout) return "atl-cli now gives the module's result: the workaround is obsolete";
   try {
-    const theirs = JSON.parse(cli.stdout);
-    const ours = JSON.parse(mod.stdout);
+    const theirs = parseExact(cli.stdout);
+    const ours = parseExact(mod.stdout);
     // What may differ is the rejected anchor and what follows from it (the verdict, the anchor and
     // trust summaries, the error list, and the mode: a rejected proof asks no explorer, so the
     // module reports offline where atl-cli went online). Everything else must be the same, byte for
@@ -52,6 +56,9 @@ export function expectedDivergence(cli, mod) {
             status: "untrusted",
             reason: others0.some((a) => a.state === "verified") ? "anchor_quorum_unmet" : "receipt_unanchored",
           };
+    // A rejected proof asks no explorer: the module reports offline where atl-cli may have gone
+    // online.
+    if (ours.mode !== "offline") return `the mode is ${ours.mode}; expected offline`;
     if (mod.code !== expected.code || ours.status !== expected.status || ours.reason_code !== expected.reason) {
       return `the verdict is exit code ${mod.code}, ${ours.status}, ${ours.reason_code}; expected ${expected.code}, ${expected.status}, ${expected.reason}`;
     }
