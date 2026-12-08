@@ -27,6 +27,7 @@
 
 use atl_cli_logic::error::CliError;
 use atl_cli_logic::verify::anchor::AnchorVerificationResult;
+use atl_cli_logic::verify::file::parse_receipt;
 use atl_core::ots::{
     Attestation, DetachedTimestampFile, MAGIC, MAX_OP_LENGTH, MAX_URI_LEN, Step, StepData,
 };
@@ -324,8 +325,7 @@ pub fn repair(receipt: &Receipt) -> Result<Repair, CliError> {
             *slot = Value::String(text);
         }
     }
-    let rebuilt = Receipt::from_json(&value.to_string())
-        .map_err(|e| CliError::ReceiptParseError(e.to_string()))?;
+    let rebuilt = parse_receipt(&value.to_string())?;
     Ok(Repair { receipt: Some(rebuilt), phrases })
 }
 

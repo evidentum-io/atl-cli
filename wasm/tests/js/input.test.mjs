@@ -268,3 +268,33 @@ test("should_retire_the_instance_when_it_cannot_be_started", async () => {
   assert.equal(result.exitCode, 2);
   assert.match(result.error, /^the module failed: .*; reload the page$/);
 });
+
+test("should_reject_input_unknown_fields_of_a_trust_file", async () => {
+  const mod = await readyModule();
+  const good = input("rd-tsa", { online: false });
+  const [file] = good.tsaRoots;
+  assertRefused(await mod.verifyReceipt({ ...good, tsaRoots: [{ ...file, extra: 1 }] }), "tsaRoots\\.extra");
+  const hidden = { ...file };
+  Object.defineProperty(hidden, "hidden", { value: 1, enumerable: false });
+  assertRefused(await mod.verifyReceipt({ ...good, tsaIntermediates: [hidden] }), "tsaIntermediates\\.hidden");
+  assert.equal((await mod.verifyReceipt(good)).exitCode, 0);
+});
+
+test("should_reject_input_names_with_lone_surrogates", async () => {
+  const mod = await readyModule();
+  const good = input("rd-tsa", { online: false });
+  assertRefused(await mod.verifyReceipt({ ...good, sourceName: "a\ud800.pdf" }), "sourceName");
+  assertRefused(await mod.verifyReceipt({ ...good, receiptName: "a\udc00.atl" }), "receiptName");
+  const [file] = good.tsaRoots;
+  assertRefused(await mod.verifyReceipt({ ...good, tsaRoots: [{ ...file, name: "\ud800" }] }), "tsaRoots");
+  assert.equal((await mod.verifyReceipt({ ...good, sourceName: "a\ud83d\ude00.pdf" })).exitCode, 0);
+});
+
+test("should_recognise_bytes_by_their_internal_type_only", async () => {
+  const mod = await readyModule();
+  const good = input("rd-tsa", { online: false });
+  const fake = new Uint16Array(4);
+  Object.defineProperty(fake, Symbol.toStringTag, { value: "Uint8Array" });
+  assertRefused(await mod.verifyReceipt({ ...good, receipt: fake }), "receipt");
+  assert.equal((await mod.verifyReceipt(good)).exitCode, 0);
+});

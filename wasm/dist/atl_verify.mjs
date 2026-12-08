@@ -660,8 +660,26 @@ const isSet = (value) => value !== undefined && value !== null;
  * Whether `value` is a `Uint8Array`, whichever realm (frame, worker) made it: `instanceof` is false
  * for one from another realm. The one test every byte field goes through.
  */
+const typedArrayTag = Object.getOwnPropertyDescriptor(
+  Object.getPrototypeOf(Uint8Array.prototype),
+  Symbol.toStringTag,
+).get;
+
 function isBytes(value) {
-  return ArrayBuffer.isView(value) && Object.prototype.toString.call(value) === "[object Uint8Array]";
+  // The getter reads the internal type of the object, which no property can fake.
+  return ArrayBuffer.isView(value) && typedArrayTag.call(value) === "Uint8Array";
+}
+
+/** A name or text the module is given: a string with no lone surrogate, which UTF-8 cannot carry. */
+function isText(value) {
+  return typeof value === "string" && value.isWellFormed();
+}
+
+/** Every own key of `object`, enumerable or not, string or symbol, must be one of `allowed`. */
+function rejectUnknownKeys(object, allowed, where) {
+  for (const key of Reflect.ownKeys(object)) {
+    if (!allowed.includes(key)) throw invalid(where === "" ? String(key) : `${where}.${String(key)}`, "unknown field");
+  }
 }
 
 /** The checked files of one trust role, each file read once: `undefined` when the role is not set. */
@@ -672,9 +690,10 @@ function trustFilesOf(field, files) {
   // By index: a hole in the list is an element that is not a file.
   for (let at = 0; at < files.length; at += 1) {
     const file = files[at];
+    if (typeof file === "object" && file !== null) rejectUnknownKeys(file, ["name", "bytes"], field);
     const name = file?.name;
     const bytes = file?.bytes;
-    if (typeof name !== "string" || !isBytes(bytes)) {
+    if (!isText(name) || !isBytes(bytes)) {
       throw invalid(field, "every file must be {name: string, bytes: Uint8Array}");
     }
     checked.push({ name, bytes });
@@ -691,10 +710,7 @@ function prepare(input) {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     throw invalid("input", "must be an object");
   }
-  // Every own key, enumerable or not, string or symbol.
-  for (const key of Reflect.ownKeys(input)) {
-    if (!FIELDS.includes(key)) throw invalid(String(key), "unknown field");
-  }
+  rejectUnknownKeys(input, FIELDS, "");
   // Each property is read once; what is checked is what is passed on.
   const { receipt, fileSha256, sourceName, receiptName, logKey, online, fetchText, nowMs } = input;
   const roots = input.tsaRoots;
@@ -703,8 +719,8 @@ function prepare(input) {
   if (!isBytes(fileSha256) || fileSha256.length !== 32) {
     throw invalid("fileSha256", "must be a Uint8Array of 32 bytes");
   }
-  if (typeof sourceName !== "string") throw invalid("sourceName", "must be a string");
-  if (typeof receiptName !== "string") throw invalid("receiptName", "must be a string");
+  if (!isText(sourceName)) throw invalid("sourceName", "must be a string without lone surrogates");
+  if (!isText(receiptName)) throw invalid("receiptName", "must be a string without lone surrogates");
   if (isSet(logKey) && typeof logKey !== "string") throw invalid("logKey", "must be a string");
   if (isSet(online) && typeof online !== "boolean") throw invalid("online", "must be a boolean");
   if (isSet(fetchText) && typeof fetchText !== "function") throw invalid("fetchText", "must be a function");
