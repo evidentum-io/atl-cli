@@ -153,7 +153,7 @@ pub struct VerifyArgs {
     /// Reserved flag: accepted, currently does not change the output
     ///
     /// Step-by-step output is not implemented yet.
-    // SEAM(none): --verbose is accepted but the step-by-step output is not implemented; a separate task will close it.
+    // SEAM(none): --verbose is accepted but the step-by-step output is not implemented.
     #[arg(short, long)]
     pub verbose: bool,
 
