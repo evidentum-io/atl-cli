@@ -1509,7 +1509,7 @@ mod tests {
 
     #[test]
     fn assumed_root_reports_untrusted_never_valid() {
-        // THE contract this whole change exists for: sound cryptography plus
+        // The central contract: sound cryptography plus
         // an unvouched-for root is `untrusted`, not `invalid` and never
         // `valid`.
         let mut result = single_result(true, true);

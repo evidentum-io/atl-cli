@@ -243,11 +243,10 @@ pub enum CliError {
     // ========================================================================
     // Consistency Errors (Exit Code 1: INVALID)
     // ========================================================================
-    // Two variants used to live here and were removed rather than left
-    // lying about: `DifferentLogOrigins` ("receipts are from different
-    // logs") and `TreeSizeAnomaly` ("potential log tampering"). Both mapped
-    // to exit 1 -- *the evidence was refuted* -- and neither was constructed
-    // anywhere. ATL v2.0 defines no such refutations: §3.3.2 makes
+    // There is deliberately no variant for "receipts are from different
+    // logs" or "potential log tampering": either would map to exit 1 --
+    // *the evidence was refuted* -- and the protocol defines no such
+    // refutations: §3.3.2 makes
     // `genesis_super_root` the identifier of a log instance rather than a
     // rule to break, §5.4.3 defines what to conclude when two identifiers
     // agree and no error when they differ, and the only tree-size check in

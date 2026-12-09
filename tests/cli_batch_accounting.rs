@@ -1,10 +1,9 @@
 //! Every file the caller names must land in the batch accounting.
 //!
-//! The batch aggregate produced four defects of one family, all of them
-//! "reported more than was verified": a directory entry that could not be
-//! read vanished from every bucket, two different non-UTF-8 filenames
-//! collapsed onto one match key, and a successful `pending` run handed back a
-//! populated `errors` array. These tests pin the corrected behaviour.
+//! The batch aggregate counts each named file in exactly one bucket: an
+//! unreadable directory entry is reported rather than dropped, distinct
+//! non-UTF-8 filenames keep distinct match keys, and a successful `pending`
+//! run returns an empty `errors` array.
 
 use assert_cmd::Command;
 use std::path::PathBuf;
@@ -160,11 +159,11 @@ fn non_utf8_names_do_not_collapse_onto_one_match_key() {
 /// **The same defect one storey up: a batch's reason must not depend on one
 /// item's anchor array.**
 ///
-/// `batch_items_unanchored` used to be reported ahead of
-/// `batch_items_untrusted` whenever any item presented no anchors. Bucket
+/// `batch_items_unanchored` must not be reported ahead of
+/// `batch_items_untrusted` whenever any item presents no anchors. Bucket
 /// membership is decided by that item's `anchors` array, which is signed and
 /// hashed by nothing — so appending one rubbish anchor to one Receipt-Lite
-/// in the directory changed what the whole BATCH said its reason was.
+/// in the directory would change what the whole BATCH says its reason is.
 ///
 /// The batch reason is now a function of what was verified, and both buckets
 /// verified nothing. The `unanchored` summary count still moves, because it

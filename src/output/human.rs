@@ -688,7 +688,7 @@ fn bitcoin_block_line(
 ///
 /// Each outcome is worded for what actually happened. "Not compared" is
 /// never dressed up as agreement, and a contradiction is never softened:
-/// those two mistakes in opposite directions are the ones this whole
+/// those two mistakes in opposite directions are the ones this
 /// taxonomy exists to prevent.
 fn receipt_claim_lines(
     receipt_block_height: u64,
@@ -1739,7 +1739,7 @@ mod tests {
     /// must use the same helper: a batch row is exactly where a reader skims
     /// the headline and never reaches the reason code, so "trust root
     /// unavailable" there for a check that could not be performed would be
-    /// the last place this rework's defect could survive.
+    /// the last place that defect could survive.
     #[test]
     fn untrusted_headline_distinguishes_missing_material_from_unfinishable() {
         let missing = untrusted_headline(ReceiptVerdict::untrusted(ReasonCode::TsaChainIncomplete));

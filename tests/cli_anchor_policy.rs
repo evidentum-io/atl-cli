@@ -210,8 +210,8 @@ fn allow_single_anchor_never_accepts_an_unanchored_receipt() {
         assert_eq!(json["status"], "untrusted");
         assert_eq!(json["reason_code"], "receipt_unanchored");
         // The axes are answered for a Receipt-Lite too. Their *presence*
-        // used to depend on the `anchors` array, which is authenticated by
-        // nothing, so appending one anchor made four unmovable fields
+        // must not depend on the `anchors` array, which is authenticated by
+        // nothing: appending one anchor must not make four unmovable fields
         // appear out of nowhere.
         assert_eq!(
             json["assessment"]["evidence"]["established"], false,
@@ -298,16 +298,16 @@ fn receipt_level_tuple(code: i32, json: &serde_json::Value) -> String {
 /// **A Receipt-Lite must not stop looking unanchored because a stranger
 /// appended an anchor.**
 ///
-/// The coordinator's experiment, pinned. A receipt with no anchors reports
-/// `receipt_unanchored`: no trust was established and none ever was. Append
-/// one rubbish anchor — which anybody who relays the receipt can do, with no
-/// key — and the tool used to report `anchor_target_hash_mismatch` with
-/// `anchor_status: "anchored"` instead. "There is no anchor here" became
-/// "one anchor did not match", which sounds like a local mishap and hides
-/// the larger fact; and a reader reads one line.
+/// A receipt with no anchors reports `receipt_unanchored`: no trust was
+/// established and none ever was. Appending one rubbish anchor — which
+/// anybody who relays the receipt can do, with no key — must not turn that
+/// into `anchor_target_hash_mismatch` with `anchor_status: "anchored"`.
+/// "There is no anchor here" would become "one anchor did not match", which
+/// sounds like a local mishap and hides the larger fact; and a reader reads
+/// one line.
 ///
-/// Every top-level field is compared, not just the status: this leaked once
-/// through `reason_code` and `anchor_status` while the status held.
+/// Every top-level field is compared, not just the status: `reason_code` and
+/// `anchor_status` can differ while the status holds.
 #[test]
 fn an_appended_anchor_cannot_make_a_receipt_lite_stop_looking_unanchored() {
     let dir = TempDir::new().unwrap();
@@ -404,8 +404,8 @@ fn an_appended_anchor_cannot_make_a_receipt_lite_stop_looking_unanchored() {
                 "junk anchor {i} moved what the receipt reports about itself \
                  ({extra:?})\nclean: {clean_json}\ntampered: {json}"
             );
-            // Specifically, and because these are the two the experiment
-            // caught: the reason a reader is given, and the anchor headline.
+            // Specifically, and because these are the two fields most
+            // exposed to the change: the reason a reader is given, and the anchor headline.
             assert_eq!(json["reason_code"], "receipt_unanchored", "{json}");
             assert_eq!(json["anchor_status"]["state"], "none_verified", "{json}");
             assert_eq!(json["anchor_status"]["verified"], 0, "{json}");
@@ -592,9 +592,9 @@ fn the_receipt_level_tuple_is_not_constant() {
 /// run) and one refuted.
 ///
 /// The receipt was `untrusted` before the append and must stay `untrusted`
-/// after it. It used to become `invalid`, exit 1: a stranger could turn
+/// after it. It must not become `invalid`, exit 1: a stranger could turn
 /// *trust could not be established* into *this evidence is disproved*, which
-/// is a denial of verification available for free to every relay.
+/// would be a denial of verification available for free to every relay.
 ///
 /// **Both halves are asserted**, because the first alone cannot tell "the
 /// invariant holds" from "anchors do not matter":
@@ -668,9 +668,9 @@ fn an_appended_failed_anchor_changes_no_status() {
 
         // The WHOLE reported tuple, not just the status.
         //
-        // Comparing one field is how this leaked twice already: `is_valid`
-        // held while `is_indeterminate` moved, then the status held while
-        // `reason_code` and `anchor_status` moved. Everything a reader of
+        // Comparing one field is not enough: `is_valid` can hold while
+        // `is_indeterminate` moves, and the status can hold while
+        // `reason_code` and `anchor_status` move. Everything a reader of
         // the top level sees is compared here, and the per-anchor
         // enumerations -- which MUST grow, or the appended anchor would be
         // concealed -- are the only exemptions, named one by one.
@@ -913,11 +913,11 @@ fn a_refuted_receipt_never_prints_an_attained_profile() {
 /// Every reason for which `verdict()` declares `invalid` is one that never
 /// touches an anchor — a source file whose hash does not match, a broken
 /// inclusion proof, a broken Super-Tree proof — because an anchor cannot
-/// produce `invalid` at all. The assessment used to be tallied from the
-/// anchors alone, so those receipts reported `evidence.established: true`,
+/// produce `invalid` at all. The assessment must not be tallied from the
+/// anchors alone, or those receipts would report `evidence.established: true`,
 /// `policy.satisfied: true` and `coverage.complete: true` beside
-/// `status: "invalid"`. Hand the tool the wrong source file and the trust
-/// block announced that trust in it was established.
+/// `status: "invalid"`: hand the tool the wrong source file and the trust
+/// block would announce that trust in it was established.
 ///
 /// The human renderer happened not to show it for a hash mismatch, because
 /// it stops early there — an accident, not a defence, and no help at all to
@@ -1097,10 +1097,10 @@ fn no_invalid_reason_prints_an_affirmative_trust_line() {
 
 /// **An unverified Bitcoin anchor publishes no established-looking field.**
 ///
-/// It used to emit `block_timestamp: "1970-01-01T00:00:00Z"` — the zero
+/// It must not emit `block_timestamp: "1970-01-01T00:00:00Z"` — a zero
 /// sentinel for "no block was fetched", rendered as a real, parsable
 /// timestamp — beside `block_height` taken straight out of the receipt. Both
-/// now follow the rule already applied to the RFC 3161 `genTime`: an
+/// follow the rule applied to the RFC 3161 `genTime`: an
 /// unverified anchor's numbers live under `claimed_` names, and a value
 /// nobody established is absent rather than annotated.
 #[test]

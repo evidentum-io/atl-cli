@@ -1186,13 +1186,12 @@ mod tests {
         assert_eq!(claimed_time_check, ClaimedTimeCheck::Contradicted);
     }
 
-    /// **The blocker this test exists for.** A receipt claiming
-    /// `07:01:20.000000001` names a *different instant* from a block stamped
-    /// `07:01:20`, and a Bitcoin header has no sub-second component that
-    /// could match it. Comparing whole seconds only — which this code did —
-    /// reported those two instants as equal and returned `valid`, exit 0:
-    /// the check added to stop unverified claims being republished as
-    /// verified was itself republishing one.
+    /// A receipt claiming `07:01:20.000000001` names a *different instant*
+    /// from a block stamped `07:01:20`, and a Bitcoin header has no
+    /// sub-second component that could match it. Comparing whole seconds
+    /// only would report those two instants as equal and return `valid`,
+    /// exit 0: the check meant to stop unverified claims being republished as
+    /// verified would itself republish one.
     #[test]
     fn a_sub_second_offset_is_a_contradiction_not_a_match() {
         for claimed in [

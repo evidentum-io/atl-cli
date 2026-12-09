@@ -1,17 +1,16 @@
 //! What the receipt says about itself, and what happens when it is wrong.
 //!
-//! Two checks the CLI did not perform, both about assertions the receipt
+//! Two checks the CLI performs, both about assertions the receipt
 //! makes on its own behalf:
 //!
 //! 1. **ATL v2.0 §5.5.2 step 5** — "verify that `bitcoin_block_height` and
-//!    `bitcoin_block_time` match the proof". Neither field was read anywhere
-//!    in the production code; a receipt could announce block 900000 while
-//!    carrying an OTS proof that attests to 932897, and the output would
-//!    print the proof's block without ever mentioning the disagreement.
-//! 2. **ATL v2.0 §4.2** — `spec_version`. The CLI's own gate admitted every
-//!    `2.x` while `atl-core`'s admitted only `2.0.0`, so a `2.0.1` receipt
-//!    got past the door and was then reported as a *defective receipt*
-//!    rather than as a revision this build does not implement.
+//!    `bitcoin_block_time` match the proof". A receipt that announces block
+//!    900000 while carrying an OTS proof that attests to 932897 must not
+//!    pass with the output printing only the proof's block: the
+//!    disagreement has to be reported.
+//! 2. **ATL v2.0 §4.2** — `spec_version`. The CLI's gate must admit exactly what
+//!    `atl-core` admits (only `2.0.0`), so a `2.0.1` receipt is reported as a
+//!    revision this build does not implement, not as a *defective receipt*.
 //!
 //! The fixtures under `test_data/receipts/invalid/` are the real
 //! `real-data/receipt-full.atl` with exactly one field edited each; the OTS

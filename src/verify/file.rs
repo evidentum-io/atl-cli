@@ -5,6 +5,8 @@ use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::Path;
 
+use atl_core::Receipt;
+
 use crate::error::{CliError, CliResult};
 
 /// Maximum receipt file size (10 MB)
@@ -57,6 +59,73 @@ pub fn hash_file(path: &Path) -> CliResult<[u8; 32]> {
     Ok(hasher.finalize().into())
 }
 
+/// Parse the text of a `.atl` receipt.
+///
+/// The one place a receipt's text becomes a [`Receipt`] or a [`CliError`]:
+/// `load_receipt` calls it with the file's contents, and the WebAssembly
+/// module calls it with the bytes the page handed over.
+///
+/// # Errors
+///
+/// - [`CliError::UnsupportedReceiptVersion`] when `spec_version` is not the
+///   revision this build implements
+/// - [`CliError::InvalidReceiptFormat`] when a property name is repeated
+///   (RFC 8785 §3.1)
+/// - [`CliError::ReceiptParseError`] for any other text that is not a receipt
+pub fn parse_receipt(contents: &str) -> CliResult<Receipt> {
+    // `Receipt::from_json`, never `serde_json::from_str`. RFC 8785 §3.1
+    // forbids duplicate property names, and that is a property of a byte
+    // stream: once JSON has been parsed the duplicate is gone and no
+    // inspection recovers it. `serde_json` keeps the last occurrence, so a
+    // receipt stating `root_hash` twice is a document two conformant
+    // verifiers can reach opposite verdicts on. `from_json` scans the text
+    // and refuses it, and it is also the only parse that records the check
+    // was made -- a receipt without that record is one `atl-core` will not
+    // confirm (`source_text_not_checked`).
+    let receipt = Receipt::from_json(contents).map_err(|e| match e {
+        // `from_json` gates the version too, and it reports the version it
+        // saw and nothing else. This CLI has always told the caller which
+        // revision this build implements, which is the actionable half.
+        atl_core::AtlError::UnsupportedReceiptVersion(version) => {
+            CliError::UnsupportedReceiptVersion {
+                version,
+                expected: atl_core::RECEIPT_SPEC_VERSION.to_string(),
+            }
+        }
+        // The RFC 8785 §3.1 refusal, which has no other spelling: this
+        // receipt repeats a property name, so two conformant verifiers can
+        // read different documents out of one byte sequence and both be
+        // right. Not a verdict about the evidence -- the file cannot be read
+        // as a receipt at all, which is exit 2, exactly like malformed JSON.
+        atl_core::AtlError::JcsInputConstraint { path, reason } => CliError::InvalidReceiptFormat(
+            format!("duplicate property name at {path}: {reason} (RFC 8785 §3.1)"),
+        ),
+        // `InvalidReceipt` already wraps `serde_json`'s message; unwrapping
+        // it keeps the parse error the caller sees free of a second prefix.
+        atl_core::AtlError::InvalidReceipt(message) => CliError::ReceiptParseError(message),
+        other => CliError::ReceiptParseError(other.to_string()),
+    })?;
+
+    // The version gate is `Receipt::from_json`'s, mapped above. It is asked
+    // of `atl-core` and never decided here: this crate once admitted every
+    // `2.x` while the core verifier admitted only `2.0.0`, so a `2.0.1`
+    // receipt got through the door and was then reported as a *defective
+    // receipt* (`receipt_malformed`, exit 1) rather than as a revision this
+    // build does not implement. Two parts of one system disagreeing about
+    // what they accept is how "could not check" became "checked and false" —
+    // and a second gate here, however faithful today, is that same shape
+    // waiting to happen.
+    //
+    // ATL v2.0 §4.2 defines `spec_version` and stops there: no compatibility
+    // rule, no statement that a verifier must accept later revisions of the
+    // same major version. With nothing written down to rely on, the accepted
+    // set is exactly what this build implements — see
+    // `atl_core::is_supported_spec_version`.
+    debug_assert!(atl_core::is_supported_spec_version(receipt.spec_version()));
+
+    Ok(receipt)
+}
+
 /// Format hash as "sha256:{hex}"
 ///
 /// # Arguments
@@ -92,6 +161,49 @@ mod tests {
     use super::*;
     use std::io::Write;
     use tempfile::NamedTempFile;
+
+    const VALID_RECEIPT: &str = include_str!("../../test_data/receipts/valid/document.pdf.atl");
+
+    #[test]
+    fn should_parse_receipt_through_one_function() {
+        // The text and the file give the same receipt and the same errors:
+        // `load_receipt` adds only the existence, size and read checks.
+        let from_text = parse_receipt(VALID_RECEIPT).unwrap();
+        let mut file = NamedTempFile::new().unwrap();
+        file.write_all(VALID_RECEIPT.as_bytes()).unwrap();
+        let from_file = crate::verify::single::load_receipt(file.path()).unwrap();
+        assert_eq!(
+            from_text.entry().payload_hash,
+            from_file.entry().payload_hash
+        );
+        assert_eq!(from_text.spec_version(), from_file.spec_version());
+
+        let duplicate = VALID_RECEIPT.replacen('{', "{\"spec_version\":\"2.0.0\",", 1);
+        let wrong_version =
+            VALID_RECEIPT.replace("\"spec_version\": \"2.0.0\"", "\"spec_version\": \"1.0.0\"");
+        for text in [
+            "",
+            "not json",
+            "{}",
+            duplicate.as_str(),
+            wrong_version.as_str(),
+        ] {
+            let direct = parse_receipt(text).unwrap_err();
+            let mut file = NamedTempFile::new().unwrap();
+            file.write_all(text.as_bytes()).unwrap();
+            let through_file = crate::verify::single::load_receipt(file.path()).unwrap_err();
+            assert_eq!(direct.to_string(), through_file.to_string(), "{text:?}");
+            assert_eq!(direct.exit_code().code(), 2, "{text:?}");
+        }
+        assert!(matches!(
+            parse_receipt(&wrong_version),
+            Err(CliError::UnsupportedReceiptVersion { .. })
+        ));
+        assert!(matches!(
+            parse_receipt(&duplicate),
+            Err(CliError::InvalidReceiptFormat(_))
+        ));
+    }
 
     #[test]
     fn test_hash_file() {

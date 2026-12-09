@@ -1,0 +1,69 @@
+[package]
+name = "atl-cli-logic"
+version.workspace = true
+description = "The atl-cli single-receipt verification and JSON rendering logic, compiled from the unchanged atl-cli sources for wasm32"
+edition = "2021"
+rust-version = "1.96.0"
+license = "Apache-2.0"
+publish = false
+repository = "https://github.com/evidentum-io/atl-cli"
+readme = "README.md"
+categories = ["cryptography"]
+keywords = ["atl", "verification"]
+
+[lib]
+# The included atl-cli files carry their own unit tests (they need tokio, tempfile and the
+# filesystem); those tests belong to atl-cli's own suite and are not built here.
+test = false
+doctest = false
+
+[dependencies]
+atl-core = { version = "0.30", features = ["rfc3161-verify", "bitcoin-ots"] }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+der = "0.7"
+futures = { version = "0.3", default-features = false, features = ["alloc"] }
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+thiserror = "2"
+x509-cert = "0.2"
+
+[dev-dependencies]
+# Only so the included atl-cli sources, whose `#[cfg(test)]` modules name these crates, still
+# type-check under `--all-targets`. Those tests are atl-cli's own and are not run here.
+base64 = "0.22"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt"] }
+
+# Own code here (cli.rs, capture.rs, net/) is held to the same lint set as the main crate. The
+# files included from atl-cli are not mine and are exempted one by one, at their `mod` lines in
+# src/lib.rs and src/output/mod.rs, with the lints atl-cli itself does not hold them to.
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unused_qualifications = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+cargo = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+arithmetic_side_effects = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+missing_panics_doc = "deny"
+multiple_crate_versions = "allow"
+
+[features]
+# atl-cli's own feature name: `verify/mod.rs` compiles the online pass under it.
+default = ["online"]
+online = []

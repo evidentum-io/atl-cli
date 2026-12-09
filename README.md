@@ -13,7 +13,7 @@ Full documentation is available at:
 Install a tagged release with Cargo (Rust toolchain required):
 
 ```bash
-cargo install --git https://github.com/evidentum-io/atl-cli --tag v0.13.1 --locked
+cargo install --git https://github.com/evidentum-io/atl-cli --tag v0.14.0 --locked
 atl-cli --version
 ```
 
@@ -980,6 +980,16 @@ of a query for that height made within the last ten minutes of the same run —
 two or more of the configured block-explorer APIs reported the same header. That is a real and
 useful statement — it is simply not a statement about what Bitcoin will still
 contain tomorrow.
+
+## Browser module (WebAssembly)
+
+The single-file check of `atl-cli verify` also ships as a WebAssembly module for browsers, built from
+the same sources as the command line: it takes the receipt, the SHA-256 of the file, an optional
+`--log-key` and TSA trust material, and returns the verdict, `checkpoint_signature` and `method` that
+`atl-cli verify --json` returns for the same inputs, with the block-explorer lookups performed by the
+page. It is a member of this workspace (`wasm/`); its bytes and checksums are in
+[`wasm/dist/`](wasm/dist/SHA256SUMS), and [`wasm/README.md`](wasm/README.md) describes the interface,
+the reproducible build and the few input classes where it is stricter than the command line.
 
 ## Network use
 

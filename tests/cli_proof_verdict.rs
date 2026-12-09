@@ -1,11 +1,11 @@
 #![allow(deprecated)]
 //! End-to-end regression tests for the canonical proof-verdict model.
 //!
-//! These pin down the exact bug this test file was added for: `verify`
-//! reporting `inclusion_valid: false` for a perfectly valid but unanchored
-//! receipt (too strict, offline JSON), and reporting `VALID` / `true` when a
+//! These pin down two properties: `verify` must not report
+//! `inclusion_valid: false` for a perfectly valid but unanchored receipt
+//! (too strict, offline JSON), and must not report `VALID` / `true` when a
 //! Super-Tree proof is actually broken (too lenient, online human + JSON —
-//! the online renderer used to check only the base inclusion proof).
+//! the online renderer must check more than the base inclusion proof).
 //!
 //! `broken_super_proof_with_anchor.atl` carries an RFC 3161 anchor with a
 //! garbage token so `--online` mode is exercised without any network access
@@ -235,9 +235,9 @@ fn online_broken_super_proof_is_invalid_in_json_and_human() {
     );
     assert_eq!(json["verification"]["proofs_valid"], false);
 
-    // Human — this is the exact line that used to print VALID pre-fix
-    // because `human::print_single_online_result` only checked
-    // `core_result.inclusion_valid`, ignoring the broken super-tree proof.
+    // Human — `human::print_single_online_result` must not print VALID on
+    // `core_result.inclusion_valid` alone, ignoring the broken super-tree
+    // proof.
     let mut cmd = Command::cargo_bin("atl-cli").unwrap();
     cmd.args([
         "verify",

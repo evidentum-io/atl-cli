@@ -1,7 +1,6 @@
 //! Loading caller-supplied TSA trust material from disk
 //!
-//! Per the ATL trust model (`docs-md/atl-trust-model-decisions.md`, decision
-//! Р1): no TSA root, fingerprint, or operator key lives inside this tool.
+//! No TSA root, fingerprint, or operator key lives inside this tool.
 //! `atl-cli` is a reference verifier for a public protocol; Evidentum is
 //! just one operator among others the protocol does not privilege. Trust
 //! material must come from the caller, through an explicit interface, never
@@ -23,7 +22,7 @@
 //!
 //! Keeping them apart matters. Sectigo and DigiCert tokens name a "root"
 //! that is itself cross-signed by a legacy root absent from the token; the
-//! only way to complete such a chain used to be feeding the missing issuer
+//! only other way to complete such a chain is feeding the missing issuer
 //! in as an *anchor*, which silently moves the trust boundary outward.
 //! Nothing here decides *which* certificates to trust -- it only parses what
 //! the caller already chose, and files each under the role the caller named.
@@ -126,8 +125,8 @@ fn load_certificates(path: &Path, role: &str) -> CliResult<Vec<Certificate>> {
 /// Returns [`CliError::TrustStoreError`] if the directory holds no
 /// candidate files, and [`CliError::FileReadError`] if the directory cannot
 /// be read **or if any individual entry cannot be read**. A failed
-/// `DirEntry` used to be dropped silently here, which could load a trust
-/// store missing an anchor without a word of warning; for trust material,
+/// `DirEntry` is not dropped silently: that could load a trust store
+/// missing an anchor without a word of warning, and for trust material
 /// partial success is not success.
 fn list_certificate_files(dir: &Path, role: &str) -> CliResult<Vec<PathBuf>> {
     let mut entries = Vec::new();

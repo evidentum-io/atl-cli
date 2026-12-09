@@ -2,8 +2,7 @@
 //!
 //! `real-data/receipt2-tsa.atl` is a genuine Evidentum-issued Receipt-TSA
 //! anchored by exactly one RFC 3161 anchor (GlobalSign), matched to
-//! `real-data/testfile2.txt` by `entry.payload_hash` (not filename -- see
-//! `docs-md/atl-trust-model-decisions.md`). Its token's certificate chain
+//! `real-data/testfile2.txt` by `entry.payload_hash` (not filename). Its token's certificate chain
 //! terminates in "GlobalSign Root CA - R6", which genuinely IS self-signed,
 //! so without a trust store this is real material for
 //! `TerminalAnchor::Assumed` -- not a synthetic/adversarial fixture. That

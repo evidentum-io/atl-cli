@@ -2,9 +2,9 @@
 //!
 //! Two things are pinned here:
 //!
-//! 1. **`mode` must not overclaim.** `execute_batch` used to compute a mode,
+//! 1. **`mode` must not overclaim.** `execute_batch` must not compute a mode,
 //!    hand `mode: "online"` to the renderer, and never run a single online
-//!    check -- so for a Bitcoin OTS anchor the block was never fetched and
+//!    check -- for a Bitcoin OTS anchor the block would never be fetched and
 //!    the Merkle root never compared, with nothing in the output saying so.
 //! 2. **A verification that needs no network must not touch it.** RFC 3161
 //!    verification is pure computation; a receipt anchored only by a TSA must
@@ -111,8 +111,8 @@ fn unanchored_batch_reports_offline() {
 /// A Bitcoin OTS anchor that was never confirmed against a block must be
 /// reported as unconfirmed, not as accepted.
 ///
-/// This is the other half of the `mode` fix: before, an unfetched block
-/// simply did not show up anywhere in the batch output.
+/// This is the other half of the `mode` rule: an unfetched block must show
+/// up in the batch output, not vanish from it.
 #[test]
 fn offline_batch_does_not_accept_an_unconfirmed_bitcoin_anchor() {
     let dir = batch_dir("testfile.txt", "receipt-full.atl");

@@ -9,6 +9,29 @@ Section references are to the ATL Protocol v2.0 specification.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-08
+
+### Added — browser module
+
+The single-file verification is now also built as a WebAssembly module,
+`atl-verify-wasm` (`wasm/`, with `wasm/logic/`), compiled from the sources of
+the same commit as the command line. It returns what `atl-cli verify --json`
+returns for the same receipt, file hash, `--log-key` (the `logKey` input) and
+TSA trust material: the verdict, `verification.checkpoint_signature` and
+`verification.method`. The block-explorer lookups are performed by the page.
+`wasm/dist/` carries `atl_verify.wasm`, `atl_verify.mjs` and `SHA256SUMS`; the
+build is reproducible (`wasm/build.sh`). The module is stricter than the
+command line only for the input classes listed in `wasm/README.md`.
+
+### Changed
+
+- The repository is a Cargo workspace (`atl-cli`, `atl-verify-wasm`,
+  `atl-cli-logic`) with one version. `cargo build`, `cargo test` and
+  `cargo install` of `atl-cli` are unchanged.
+- The parse of a receipt's text and the mapping of its errors are one function,
+  `verify::file::parse_receipt`, shared with the module. The command line's
+  behavior and output do not change.
+
 ## [0.13.1] - 2026-12-08
 
 ### Fixed — batch mode did not pair a file with its `.original.atl` receipt
