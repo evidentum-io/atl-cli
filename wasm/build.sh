@@ -48,7 +48,11 @@ installed wasm-opt "$WASM_OPT_VERSION" || fail "wasm-opt is not $WASM_OPT_VERSIO
 # Paths that would otherwise be embedded in the binary.
 sysroot="$(rustc --print sysroot)"
 cargo_home="${CARGO_HOME:-$HOME/.cargo}"
-export RUSTFLAGS="--remap-path-prefix=$repo=/atl-cli --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$sysroot=/rustc"
+# The std source path is the same whether or not the rust-src component is installed (the last
+# matching mapping wins).
+rustc_hash="$(rustc -vV | sed -n 's/^commit-hash: //p')"
+[ -n "$rustc_hash" ] || fail "rustc -vV prints no commit-hash"
+export RUSTFLAGS="--remap-path-prefix=$repo=/atl-cli --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$sysroot=/rustc --remap-path-prefix=$sysroot/lib/rustlib/src/rust=/rustc/$rustc_hash"
 
 cargo build --profile wasm --locked --target wasm32-unknown-unknown -p atl-verify-wasm
 

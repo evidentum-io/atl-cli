@@ -1,10 +1,9 @@
 //! Every file the caller names must land in the batch accounting.
 //!
-//! The batch aggregate produced four defects of one family, all of them
-//! "reported more than was verified": a directory entry that could not be
-//! read vanished from every bucket, two different non-UTF-8 filenames
-//! collapsed onto one match key, and a successful `pending` run handed back a
-//! populated `errors` array. These tests pin the corrected behaviour.
+//! The batch aggregate counts each named file in exactly one bucket: an
+//! unreadable directory entry is reported rather than dropped, distinct
+//! non-UTF-8 filenames keep distinct match keys, and a successful `pending`
+//! run returns an empty `errors` array.
 
 use assert_cmd::Command;
 use std::path::PathBuf;
