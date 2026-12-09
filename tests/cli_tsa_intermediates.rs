@@ -2,8 +2,7 @@
 //!
 //! `real-data/receipt-tsa.atl` is a genuine Evidentum-issued receipt anchored
 //! by exactly one RFC 3161 anchor (Sectigo), matched to `real-data/testfile.txt`
-//! by `entry.payload_hash` (not filename -- see
-//! `docs-md/atl-trust-model-decisions.md`).
+//! by `entry.payload_hash` (not filename).
 //!
 //! Its token carries three certificates:
 //!
@@ -157,10 +156,9 @@ fn verify_json(args: &[&str], expected_code: i32) -> serde_json::Value {
 /// With no trust material at all, an incomplete chain is `untrusted`, NOT
 /// `invalid`.
 ///
-/// This is the regression this test exists for: `PathStatus::Incomplete`
-/// used to be folded into the same bucket as a broken signature, telling a
-/// client their evidence was damaged when in fact the verifier was simply
-/// missing a certificate.
+/// `PathStatus::Incomplete` must not be folded into the same bucket as a
+/// broken signature, which would tell a client their evidence was damaged
+/// when in fact the verifier is simply missing a certificate.
 #[test]
 fn incomplete_chain_without_trust_material_is_untrusted_not_invalid() {
     let json = verify_json(&[], 3);
@@ -358,11 +356,11 @@ fn human_output_names_the_remedy_for_an_incomplete_chain() {
 // anchor is an external input and its own signature is beside the point.
 // Supplied as an INTERMEDIATE it is just another certificate on the path,
 // and the chain arrives at a self-issued certificate whose self-signature
-// cannot be evaluated. That used to come out as `invalid` -- the CLI told
+// cannot be evaluated. That must not come out as `invalid` -- that would tell
 // the user their evidence had been disproved, on the strength of a
 // signature nobody had checked.
 
-/// **The regression this whole change exists for.** The same real receipt,
+/// **What this test guards.** The same real receipt,
 /// the same real certificates, but the SHA-1 self-signed root is handed in
 /// as an intermediate rather than as an anchor: the result must be
 /// `untrusted` (exit 3), never `invalid` (exit 1).
@@ -535,7 +533,7 @@ fn an_indeterminate_chain_never_counts_as_success() {
 }
 
 /// The very same certificate, named as a trust ANCHOR instead, still
-/// resolves the chain -- proving the fix did not simply make SHA-1 roots
+/// resolves the chain -- proving SHA-1 roots are not simply
 /// unusable, and that RFC 5280 6.1's "trust anchor is an input" reading is
 /// what makes the difference.
 #[test]

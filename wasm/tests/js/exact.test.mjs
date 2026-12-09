@@ -303,7 +303,7 @@ test("mempool.space is started first, then blockchain.info and blockstream.info;
   };
   const running = mod.verifyReceipt(input("rd-full", { fetchText: watched, nowMs: Date.parse("2026-11-27T00:00:00Z") }));
   const hosts = () => started.map((url) => new URL(url).hostname);
-  // The first three GETs, in the order of the addendum.
+  // The first three GETs, in a fixed order of explorers.
   assert.deepEqual(hosts().slice(0, 3), ["mempool.space", "blockchain.info", "blockstream.info"]);
   // While blockchain.info is still silent, each of the other two sources goes on to its second
   // step as soon as its own first step has answered.

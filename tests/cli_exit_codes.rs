@@ -97,9 +97,10 @@ fn test_exit_code_1_batch_failure() {
 
 /// Two receipts from two different log instances are not refuted evidence.
 ///
-/// This directory used to exit 1 — `invalid`, *the evidence was disproved* —
-/// because the check took whichever receipt the directory walk yielded first
-/// as the log instance every other receipt had to belong to. ATL v2.0 §3.3.2
+/// This directory must not exit 1 (`invalid`, *the evidence was disproved*)
+/// merely because the receipts differ in log instance; the check must not
+/// take whichever receipt the directory walk yields first as the log
+/// instance every other receipt has to belong to. ATL v2.0 §3.3.2
 /// makes `genesis_super_root` the identifier of the log instance, so that
 /// identity belongs to the receipt, not to filesystem ordering; and §5.4.3
 /// defines what to conclude when two identifiers agree, defining no error
@@ -108,7 +109,7 @@ fn test_exit_code_1_batch_failure() {
 /// verified anchor, never refuted -- and a *tampered* genesis is caught per
 /// receipt as a broken §5.4.2 proof long before this check.
 ///
-/// §5.4.3 is now applied within each log instance, and the batch verdict
+/// §5.4.3 is applied within each log instance, and the batch verdict
 /// comes from the receipts themselves: two with no verified anchor, so
 /// `untrusted` with reason `batch_items_untrusted` (ATL v2.0 §5.5) -- and
 /// crucially NOT `invalid`, which would assert the evidence had been
@@ -358,7 +359,7 @@ fn allow_single_anchor_does_not_rescue_an_unanchored_receipt() {
 /// `proof.root_hash`") is checked and false, so that token attests to some
 /// *other* data.
 ///
-/// It used to be exit 1, `invalid`. But nothing signs or hashes a receipt's
+/// It is not exit 1, `invalid`: nothing signs or hashes a receipt's
 /// `anchors` array, so this edit is one anybody who relays the receipt can
 /// make with no key — and exit 1 says *this evidence is disproved*. The
 /// receipt is `untrusted` (exit 3): unattested, because no anchor was

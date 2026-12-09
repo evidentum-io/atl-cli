@@ -169,11 +169,10 @@ pub struct TrustAssessment {
     pub unresolved: Vec<UnresolvedAnchor>,
     /// Every anchor that was checked and found false, in receipt order.
     ///
-    /// Listed rather than merely counted. A refuted anchor used to vanish
-    /// from the coverage axis entirely — it was neither `verified` nor
-    /// `unresolved` — so `coverage.complete` came out `true` beside a
-    /// `status: "invalid"` verdict, quietly reporting the refuted anchor as
-    /// settled business.
+    /// Listed rather than merely counted. A refuted anchor is neither `verified`
+    /// nor `unresolved`; omitting it from the coverage axis would let
+    /// `coverage.complete` come out `true` beside a `status: "invalid"`
+    /// verdict, quietly reporting the refuted anchor as settled business.
     pub refuted: Vec<UnresolvedAnchor>,
     /// What refuted the receipt itself, if anything — a source file whose
     /// hash does not match, a structural failure, a broken inclusion or
@@ -326,12 +325,13 @@ impl TrustAssessment {
     ///
     /// # Why a refuted anchor does not appear here
     ///
-    /// It used to fall back to the first refuted anchor's reason, which made
-    /// this field a function of the `anchors` array. Nothing signs or hashes
-    /// that array, so anybody who relays a receipt can rewrite it — and
-    /// against a clean Receipt-Lite the fallback turned `refuted_by: null`
-    /// into `refuted_by: "anchor_target_hash_mismatch"`, letting a stranger
-    /// put a refutation's name on a receipt nothing had refuted.
+    /// There is no fallback to the first refuted anchor's reason: that would
+    /// make this field a function of the `anchors` array. Nothing signs or
+    /// hashes that array, so anybody who relays a receipt can rewrite it —
+    /// and against a clean Receipt-Lite such a fallback would turn
+    /// `refuted_by: null` into `refuted_by: "anchor_target_hash_mismatch"`,
+    /// letting a stranger put a refutation's name on a receipt nothing had
+    /// refuted.
     ///
     /// The anchor findings are not hidden by this: [`Self::refuted`] lists
     /// every one of them with its own reason code, and
@@ -350,13 +350,12 @@ impl TrustAssessment {
     ///
     /// # Why a refutation forces `false`
     ///
-    /// It used to be computed from the verified anchors alone, so a receipt
-    /// with a verified TSA anchor, a verified Bitcoin anchor **and** a third
-    /// refuted one reported `status: "invalid"` with "maximum trust profile
-    /// attained" printed beside it. That is the defect this whole rework
-    /// exists to remove, relocated into a supporting field: the verdict said
-    /// the evidence was disproved while the next line said the highest trust
-    /// tier had been reached.
+    /// Computed from the verified anchors alone, a receipt with a verified
+    /// TSA anchor, a verified Bitcoin anchor **and** a third refuted one
+    /// would report `status: "invalid"` with "maximum trust profile
+    /// attained" printed beside it: the verdict would say the evidence was
+    /// disproved while the next line said the highest trust tier had been
+    /// reached.
     ///
     /// A receipt this run has disproved is not at any trust tier, whatever
     /// its anchors say: they commit to `proof.root_hash`, and a receipt
@@ -482,15 +481,15 @@ impl TrustAssessment {
     ///
     /// # Why it names no anchor
     ///
-    /// It used to return the first unresolved anchor's reason, falling back
-    /// to the first refuted one, so that the advice stayed actionable —
+    /// It does not return the first unresolved anchor's reason (or the first
+    /// refuted one's) for the sake of actionable advice, although
     /// `tsa_root_not_trusted` tells a caller what to supply and a
-    /// policy-level code does not. But that made the receipt's own reported
-    /// reason a function of the `anchors` array, which is authenticated by
-    /// nothing: **anybody who relays a receipt can append, prepend or
-    /// reorder it**, and so choose which of those reasons the tool printed.
-    /// Since a reader reads one line, that handed a stranger the choice of
-    /// what the reader was told.
+    /// policy-level code does not: that would make the receipt's own
+    /// reported reason a function of the `anchors` array, which is
+    /// authenticated by nothing. **Anybody who relays a receipt can append,
+    /// prepend or reorder it**, and so choose which of those reasons the tool
+    /// printed. Since a reader reads one line, that would hand a stranger the
+    /// choice of what the reader was told.
     ///
     /// `verified_anchors` is the one quantity a relay cannot move
     /// downwards: it counts anchors bearing a timestamp over this receipt's

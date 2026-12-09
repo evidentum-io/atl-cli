@@ -1,10 +1,9 @@
 #![allow(deprecated)]
 //! Batch verification tests
 //!
-//! The bundled `batch/consistent` fixture is three Receipt-Lites. Since ATL
-//! v2.0 §5.5 became binding here -- no verified anchor means untrustworthy --
-//! that fixture exits 3, so the rendering tests below pin `.code(3)` where
-//! they used to pin `.success()`.
+//! The bundled `batch/consistent` fixture is three Receipt-Lites. Under ATL
+//! v2.0 §5.5 no verified anchor means untrustworthy, so that fixture exits
+//! 3 and the rendering tests below pin `.code(3)`.
 
 use assert_cmd::Command;
 use predicates::prelude::*;
@@ -58,7 +57,7 @@ fn test_batch_all_unanchored_consistent() {
 /// A directory holding receipts from two different log instances reports
 /// that fact and refutes nothing. See
 /// `receipts_from_two_log_instances_are_reported_not_refuted` in
-/// `cli_exit_codes.rs` for why exit 1 here was a false accusation.
+/// `cli_exit_codes.rs` for why exit 1 here would be a false accusation.
 #[test]
 fn test_batch_two_log_instances_are_reported_separately() {
     let mut cmd = Command::cargo_bin("atl-cli").unwrap();
@@ -76,7 +75,7 @@ fn test_batch_two_log_instances_are_reported_separately() {
     .code(3)
     .stdout(predicate::str::contains("NOT CHECKED"))
     .stdout(predicate::str::contains("2 log instance"))
-    // The old wording asserted a chain the code never proved.
+    // The output must not assert a chain the code never proves.
     .stdout(predicate::str::contains("unbroken append-only chain").not())
     .stdout(predicate::str::contains("INVALID").not());
 }
@@ -263,9 +262,9 @@ fn test_batch_verbose_mode() {
 //
 // Batch mode pairs `<name>` with `<name>.atl`. When the naming does not
 // follow that convention every file lands in `unmatched`, and the aggregate
-// verdict used to ignore that bucket entirely: zero files verified,
-// `status: "valid"`, exit code 0. A CI job whose filenames had drifted went
-// green while checking nothing — the worst possible failure of a tool whose
+// verdict must not ignore that bucket: zero files verified,
+// `status: "valid"`, exit code 0 would let a CI job whose filenames had
+// drifted go green while checking nothing — the worst possible failure of a tool whose
 // whole promise is that it never claims more than it checked.
 
 fn real_data(name: &str) -> PathBuf {
@@ -455,8 +454,8 @@ fn human_output_for_unmatched_files_does_not_ask_for_trust_material() {
 ///
 /// They are maintained separately — the buckets are incremented as items are
 /// classified, the rows render each item's own verdict — so nothing but a
-/// test stops them drifting. Every defect found in this aggregate so far was
-/// exactly such a drift: a bucket that said something the item did not.
+/// test stops them drifting: a bucket must not say something the item did
+/// not.
 #[test]
 fn summary_counts_match_the_item_rows() {
     // The consistent fixture is three Receipt-Lites from one log; adding an

@@ -15,7 +15,7 @@
 //! are *reported by named sources*, and the names travel with the values all
 //! the way to the output.
 //!
-//! **Corroboration.** A single endpoint used to decide a verdict on its own:
+//! **Corroboration.** A single endpoint must not decide a verdict on its own:
 //! one wrong or compromised API could make an anchor `verified`. So a header
 //! is only usable as agreement when **two or more separately operated
 //! providers return the same one**. Separately *operated* is all that is
@@ -78,10 +78,10 @@ pub const MAX_FUTURE_BLOCK_TIME: u64 = 2 * 60 * 60;
 /// become a published value.
 ///
 /// This matters because the renderer downstream is deliberately literal: a
-/// `0` reaching it was formatted as `1970-01-01T00:00:00Z`, a parsable,
-/// real-looking timestamp for a block that no more existed than the check
-/// did. Removing the local `0` sentinel fixed the tool's own stub; this
-/// closes the same hole for a value handed to us by someone else.
+/// `0` reaching it would be formatted as `1970-01-01T00:00:00Z`, a parsable,
+/// real-looking timestamp for a block that does not exist. The tool uses no
+/// `0` sentinel of its own; this closes the same hole for a value handed to
+/// us by someone else.
 ///
 /// # Errors
 ///
@@ -113,12 +113,10 @@ pub fn validate_block_time_against(secs: u64, now: Option<u64>) -> Result<u64, S
     // evaluated at all, and a check that cannot be performed is not a check
     // that passed.
     //
-    // This arm used to fall back to `u64::MAX`, which -- with the
-    // `saturating_add` below -- made the comparison unsatisfiable, so *every*
-    // future time passed. The comment beside it claimed the opposite ("an
-    // unreadable clock must not become a reason to accept a value"), which
-    // is the same defect this whole rework has been removing from the
-    // output, sitting in a comment instead.
+    // Falling back to `u64::MAX` here would -- with the `saturating_add`
+    // below -- make the comparison unsatisfiable, so *every* future time
+    // would pass. An unreadable clock must not become a reason to accept a
+    // value, so there is no fallback.
     let Some(now) = now else {
         return Err(format!(
             "cannot validate block time {secs}: the system clock is unreadable, so it cannot be \
@@ -283,15 +281,13 @@ pub fn classify(reports: Vec<BlockReport>, failures: Vec<String>) -> BlockLookup
 /// Every provider is queried, concurrently, on every lookup not served by a
 /// **fresh** cache entry — and the cache holds only corroborated headers,
 /// only for [`CACHE_TTL`], so anything short of corroboration and anything
-/// older than that is retried in full. The old code returned the first
-/// answer it got, which meant a single endpoint decided the verdict.
+/// older than that is retried in full. The first answer is never taken on
+/// its own: a single endpoint must not decide the verdict.
 ///
 /// # What corroboration here does and does not establish
 ///
-/// Stated exactly, because an earlier version of this comment called a
-/// corroborated header "a stable fact" — a claim nothing in this file
-/// checks, which is the very habit this crate has spent its whole rework
-/// removing from the output.
+/// Stated exactly: a corroborated header is not "a stable fact" — a claim
+/// nothing in this file checks.
 ///
 /// What is established: at the moment of the query — or of a query for the
 /// same height made within the last [`CACHE_TTL`] of this run, since a
@@ -309,8 +305,7 @@ pub fn classify(reports: Vec<BlockReport>, failures: Vec<String>) -> BlockLookup
 ///   separately operated endpoints and nothing more is established: shared
 ///   hosting, a shared upstream index or a common failure are not ruled out.
 ///   This is why the line above says "two or more of the configured APIs"
-///   and never "two independent sources" — an earlier version of this very
-///   comment asserted independence ten lines above denying it.
+///   and never "two independent sources".
 ///
 /// None of that is a property of the cache. A completely fresh lookup
 /// establishes exactly the same thing and no more: it compares against what
@@ -366,17 +361,16 @@ pub async fn lookup_block(height: u64, timeout: Duration) -> BlockLookup {
     // public endpoints once per receipt.
     //
     // The other three outcomes are transient conditions of the network and
-    // of the providers. Caching them turned one timeout into a permanent
-    // wrong answer for that height for the rest of the process -- and made
-    // the claim in the docs above false on the second call.
+    // of the providers. Caching them would turn one timeout into a permanent
+    // wrong answer for that height for the rest of the process.
     //
-    // The TTL is not decoration, and the argument that it was rested on a
-    // false premise: "the process lives seconds". Batch mode walks a whole
+    // The TTL is not decoration: the process does not live only seconds.
+    // Batch mode walks a whole
     // directory in one process, item by item, with no bound on how long that
     // takes -- so without a TTL the second receipt anchored at some height
     // would be answered from a corroboration obtained at the start of the
     // run, however long ago that was, and the claim "at the moment of the
-    // query" would silently have meant "at the moment of the first query of
+    // query" would silently mean "at the moment of the first query of
     // this run".
     if matches!(lookup, BlockLookup::Corroborated { .. }) {
         if let Ok(mut cache) = BLOCK_INFO_CACHE.write() {
@@ -476,10 +470,10 @@ async fn fetch_block_info_two_step(
     // the assumption that the endpoint answered the question it was asked.
     check_reported_hash(&response["id"], &block_hash)?;
 
-    // ... and it must be the height that was requested. `height` used to be
-    // copied in from the function argument, so a well-formed response about
-    // a different block was accepted as an answer about this one -- and the
-    // claim that "the height matches by construction" was simply untrue.
+    // ... and it must be the height that was requested. The height is read
+    // from the response, not copied from the function argument: otherwise a
+    // well-formed response about a different block would be accepted as an
+    // answer about this one.
     check_reported_height(&response["height"], height)?;
 
     // Validated at intake: a value that cannot be a block time is a broken
@@ -878,7 +872,7 @@ mod tests {
 
     /// A value that cannot be a block time is rejected at intake, so it can
     /// never be formatted into a real-looking timestamp downstream. Zero is
-    /// the case that mattered: it used to render as `1970-01-01T00:00:00Z`.
+    /// the case that matters: it would render as `1970-01-01T00:00:00Z`.
     #[test]
     fn implausible_block_times_are_rejected_at_intake() {
         assert!(validate_block_time(0).is_err(), "the 1970 sentinel");
@@ -891,10 +885,9 @@ mod tests {
         assert_eq!(validate_block_time(TS), Ok(TS));
     }
 
-    /// **The blocker.** An unreadable clock used to fall back to `u64::MAX`,
-    /// which -- with the saturating add -- made the upper-bound comparison
-    /// unsatisfiable, so every future time passed. Fail-open, under a
-    /// comment claiming the opposite.
+    /// **An unreadable clock must fail closed.** Falling back to `u64::MAX`
+    /// would -- with the saturating add -- make the upper-bound comparison
+    /// unsatisfiable, so every future time would pass.
     ///
     /// Without a clock the upper bound cannot be evaluated, and a check that
     /// cannot be performed is not a check that passed.

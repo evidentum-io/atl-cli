@@ -72,9 +72,8 @@
 //! establish trust in the receipt", and "A receipt without any verified
 //! anchors SHOULD be treated as untrustworthy". A receipt carrying no
 //! anchors has zero verified anchors by definition, so it cannot be a
-//! successful terminal outcome of `verify`. It used to exit 0 under the word
-//! `pending`, which accepted precisely what §5.5 says to treat as
-//! untrustworthy.
+//! successful terminal outcome of `verify`: exiting 0 would accept precisely
+//! what §5.5 says to treat as untrustworthy.
 //!
 //! "Pending" survives as a *description* of the receipt's state — it is
 //! genuinely not yet anchored, and the prose and `anchor_status.presented`
@@ -413,9 +412,9 @@ pub enum ReasonCode {
     /// source file, or a receipt that would not parse.
     ///
     /// Maps to [`Status::Error`] and exit code 2, the same outcome
-    /// single-file mode produces for the same input. It used to map to
-    /// `Invalid`, which asserted that the *evidence was refuted* when the
-    /// tool had merely failed to read a file — and made the exit code depend
+    /// single-file mode produces for the same input. It does not map to
+    /// `Invalid`, which would assert that the *evidence was refuted* when the
+    /// tool had merely failed to read a file — and make the exit code depend
     /// on whether the caller passed a file or a directory.
     ///
     /// The bucket deliberately does not distinguish "could not open" from

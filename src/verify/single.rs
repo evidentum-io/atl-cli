@@ -1012,7 +1012,7 @@ mod tests {
         // super consistency all genuinely pass; only `NoTrustAnchor` fires
         // because the receipt carries no anchors. `is_valid` is therefore
         // `false` at the core level even though every proof checks out —
-        // exactly the case the old code conflated.
+        // exactly the case that must not be conflated.
         let receipt = create_test_receipt();
         atl_core::verify_receipt_anchor_only(&receipt).expect("Failed to verify test receipt")
     }

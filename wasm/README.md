@@ -134,7 +134,7 @@ them would give a corrupted proof a false `VALID`. They are issues 1 to 7 of `KN
 `evidentum-io/atl-core`; ATL itself is not changed. A deviation from `atl-cli` is deliberate, limited
 to the input class named, and checked by the sweep (`EXPECTED_DIVERGENCE` and `EXPECTED_ACCEPTS` in
 `tests/sweep/cases.mjs`: the module must give the stated result, and `atl-cli` must still differ).
-The list is exhaustive for this release; issue 8 of that file (found by reading the code, not
+The list is exhaustive for this release; issue 8 of that file (a code-reading finding, not
 reproduced) is not worked around.
 
 - **Integer width of an OTS proof** (`src/ots_width.rs`). `atl-core` reads the LEB128 integers of a

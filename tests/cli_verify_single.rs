@@ -2,9 +2,8 @@
 //! Single file verification tests
 //!
 //! The bundled `document.pdf` / `contract.pdf` receipts are Receipt-Lites.
-//! Since ATL v2.0 §5.5 became binding here -- no verified anchor means
-//! untrustworthy -- they exit 3, so these tests pin `.code(3)` where they
-//! used to pin `.success()`.
+//! Under ATL v2.0 §5.5 no verified anchor means
+//! untrustworthy, so they exit 3 and these tests pin `.code(3)`.
 
 use assert_cmd::Command;
 use predicates::prelude::*;

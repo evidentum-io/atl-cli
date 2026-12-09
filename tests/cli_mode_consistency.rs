@@ -1,16 +1,14 @@
 //! The same input must mean the same thing in single-file and batch mode.
 //!
-//! Both of the last two defects in the batch aggregate had one root cause:
-//! an item's status changed meaning when it entered the summary. A receipt
-//! that would not parse returned exit 2 as a file and exit 1 as a directory
-//! — the batch calling "I could not read this" a *refutation*. A
-//! Receipt-Lite reported `pending` as a file and `valid` as a directory —
-//! the batch calling "makes no time claim at all" an *acceptance*.
+//! An item's status must not change meaning when it enters the batch
+//! summary. A receipt that will not parse must be exit 2 as a file and as a
+//! directory, not a *refutation* in one and an error in the other. A
+//! Receipt-Lite must not be `pending` as a file and `valid` as a directory:
+//! "makes no time claim at all" is not an *acceptance*.
 //!
-//! Neither was a defect in the checks. Both were the aggregate re-labelling
-//! results on their way into the summary, which is exactly the class of
-//! defect this crate is built to refuse. These tests pin the two modes
-//! together so the next one cannot pass unnoticed.
+//! The checks themselves agree; the risk is the aggregate re-labelling
+//! results on their way into the summary, which this crate refuses. These
+//! tests pin the two modes together.
 
 use assert_cmd::Command;
 use std::path::PathBuf;
@@ -243,12 +241,13 @@ fn a_fully_verified_receipt_agrees_across_modes_and_still_succeeds() {
 /// A failure to settle the verification mode must not discard a verdict
 /// already reached — and must not reach a different one in each mode.
 ///
-/// `execute_single` used to call `determine_mode_for_receipt(...)?` *after*
-/// the offline pass. A refuted receipt verified with `--online` while the
-/// connectivity probe failed therefore exited 2 with no output at all, while
-/// the very same file verified as a directory printed its summary and exited
-/// with the refutation code. The refutation was already in hand both times,
-/// and only the calling convention decided whether it survived.
+/// `execute_single` must not propagate a `determine_mode_for_receipt(...)?`
+/// failure *after* the offline pass. A refuted receipt verified with
+/// `--online` while the connectivity probe fails must not exit 2 with no
+/// output at all while the very same file verified as a directory prints its
+/// summary and exits with the refutation code. The refutation is in hand
+/// both times, and the calling convention must not decide whether it
+/// survives.
 ///
 /// Connectivity is made to fail without touching the network: the probe
 /// builds a `reqwest` client, which honours the proxy environment, so

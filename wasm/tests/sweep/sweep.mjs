@@ -147,7 +147,7 @@ for (const testCase of cases) {
         console.error(`online ${testCase.id}`);
         await sleep(pause);
       }
-      // When no explorer returned any header, atl-cli's online result says so; the spec's answer
+      // When no explorer returned any header, atl-cli's online result says so; the expected answer
       // for that case is the result of `atl-cli --offline`, so that is what the module is held to.
       let reference = cli;
       if (mode === "online" && nothingAnswered(cli.stdout)) {

@@ -144,10 +144,10 @@ fn a_fully_accepted_batch_still_exits_zero() {
     assert_eq!(json["errors"].as_array().map(Vec::len), Some(0));
 }
 
-/// **The §5.5 change, in a mixture.** One receipt with no anchors at all
-/// keeps the whole batch out of `valid` AND out of exit 0: the batch
-/// contains a receipt with no verified anchor, which §5.5 says to treat as
-/// untrustworthy. This used to exit 0 under the word `pending`.
+/// **§5.5 in a mixture.** One receipt with no anchors at all keeps the
+/// whole batch out of `valid` AND out of exit 0: the batch contains a
+/// receipt with no verified anchor, which §5.5 says to treat as
+/// untrustworthy.
 #[test]
 fn an_unanchored_item_beside_a_valid_one_is_untrusted() {
     let (code, json) = Batch::new()
@@ -232,10 +232,10 @@ fn invalid_beside_unanchored_is_invalid() {
     assert_eq!(code, 1);
 }
 
-/// **The regression this file exists for.** An entry the walk could not
-/// resolve used to abort the run before any file was verified, so a
-/// directory holding both a refuted receipt and one unreadable neighbour
-/// exited 2 and never mentioned the refutation. An inability must never
+/// **What this test guards.** An entry the walk cannot resolve must not
+/// abort the run before any file is verified: otherwise a directory holding
+/// both a refuted receipt and one unreadable neighbour would exit 2 and
+/// never mention the refutation. An inability must never
 /// suppress a finding already in hand.
 #[cfg(unix)]
 #[test]

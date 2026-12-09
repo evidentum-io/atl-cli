@@ -94,13 +94,12 @@ impl BatchVerificationResult {
     ///
     /// # Unmatched files are part of the verdict
     ///
-    /// They did not used to be, and the consequence was the worst possible
-    /// failure of this tool's central promise: point it at a source
-    /// directory and a receipt directory whose filenames do not follow the
-    /// `X` / `X.atl` convention, and **every** file lands in `unmatched`,
-    /// nothing is verified at all, and the batch reported `VALID` with exit
-    /// code 0. A CI job whose naming had drifted went green while checking
-    /// nothing.
+    /// Otherwise the tool's central promise would fail in the worst way:
+    /// point it at a source directory and a receipt directory whose
+    /// filenames do not follow the `X` / `X.atl` convention, and **every**
+    /// file lands in `unmatched`, nothing is verified at all, and the batch
+    /// would report `VALID` with exit code 0. A CI job whose naming had
+    /// drifted would go green while checking nothing.
     ///
     /// A caller who names a file has asked about that file. Failing to find
     /// its counterpart means the question was not answered, so it cannot be
@@ -160,16 +159,14 @@ impl BatchVerificationResult {
         // One code for every item that reached a verdict and was not
         // accepted, Receipt-Lite included.
         //
-        // These used to be two: `batch_items_unanchored` was reported ahead
-        // of `batch_items_untrusted` whenever any item carried no anchors at
-        // all. But bucket membership is decided by the item's `anchors`
-        // array, which is authenticated by nothing -- so appending one
-        // rubbish anchor to one Receipt-Lite in the directory moved that
-        // item from `unanchored` to `untrusted` and changed the whole
-        // BATCH's reported reason. That is the single-receipt defect one
-        // storey up, and it is closed the same way: the aggregate reason is
-        // a function of what was *verified*, and both buckets verified
-        // nothing.
+        // They are one reason, not two: reporting `batch_items_unanchored`
+        // ahead of `batch_items_untrusted` would make bucket membership
+        // matter, and it is decided by the item's `anchors` array, which is
+        // authenticated by nothing -- appending one rubbish anchor to one
+        // Receipt-Lite in the directory would move that item from
+        // `unanchored` to `untrusted` and change the whole BATCH's reported
+        // reason. The aggregate reason is a function of what was *verified*,
+        // and both buckets verified nothing.
         //
         // The distinction survives where it belongs -- as `summary.unanchored`,
         // a count of the items that presented no anchors, and as the
@@ -1200,8 +1197,8 @@ mod tests {
     }
 
     /// And the converse: a batch where every named file was verified and
-    /// accepted is still `VALID`. The fix must not make success
-    /// unreachable.
+    /// accepted is still `VALID`. Success must remain
+    /// reachable.
     #[test]
     fn a_fully_verified_batch_is_still_valid() {
         let result = counts(5, 0, 0, 0, 0, 0);
